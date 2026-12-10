@@ -36,22 +36,31 @@ jobs:
           done
           sudo dmesg | grep -E "Killed process" | grep -E "whykilled|systemd|sudo" || echo "kernel did not kill whykilled"
           python3 - <<'PY'
-          import json, os, sys
-          want = {"slow2": ("memory", "wk_slow2"), "split8": ("memory", "wk_worker"),
-                  "survive": ("child", "wk_slow"), "sigkill": ("unknown", None)}
+          import collections, json, os, sys
+          # In survive the kernel sometimes kills the parent too, then "memory" is the right answer.
+          want = {"slow2": (["memory"], "wk_slow2"), "split8": (["memory"], "wk_worker"),
+                  "survive": (["child", "memory"], "wk_slow"), "sigkill": (["unknown"], None)}
           bad = 0
-          for case, (verdict, name) in want.items():
+          totals = []
+          for case, (verdicts, name) in want.items():
+              seen = collections.Counter()
+              right = 0
               for i in range(1, 21):
                   p = f"run/{case}-{i}/whykilled-report.json"
                   if not os.path.exists(p):
                       bad += 1
+                      seen["no report"] += 1
                       print(case, i, "NO REPORT")
                       continue
                   r = json.load(open(p))
                   c = r["culprit"]
                   got = c["cmd"].split("/")[-1] if c else None
-                  ok = r["verdict"] == verdict and (got is None if name is None else bool(got) and got.split()[0] == name)
+                  ok = r["verdict"] in verdicts and (got is None if name is None else bool(got) and got.split()[0] == name)
                   bad += not ok
+                  right += ok
+                  seen[r["verdict"]] += 1
                   print(case, i, r["verdict"], got, "ok" if ok else "WRONG: " + r["proof"])
+              totals.append(f"TOTAL {case}: {right} of 20 right, {dict(seen)}")
+          print("\n".join(totals))
           sys.exit(1 if bad else 0)
           PY
