@@ -13,7 +13,8 @@ These points fill gaps in the plan. The report types are in `src/report.rs`.
   current directory.
 - `src/report.html` holds the text `__REPORT_JSON__` once, inside
   `<script type="application/json" id="report-data">`. The binary replaces it
-  with the report, with every `<` written as `<`.
+  with the report JSON, with every `<` written as its JSON unicode escape
+  (a backslash, then `u003c`), so a command line cannot close the script tag.
 - `exit_code` is the code `whykilled` exits with (128 + N after signal N).
   `signal` is the signal that ended the command itself, else null.
 - For a group, `culprit.pid` is the largest member, `culprit.cmd` is the shared
