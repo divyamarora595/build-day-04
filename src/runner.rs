@@ -34,6 +34,12 @@ fn handle(sig: c_int, handler: usize, flags: c_int) {
     }
 }
 
+/// The command's oom_score_adj. It must be above our own score, which is
+/// already 500 inside some CI runners, GitHub Actions among them.
+fn biased_score(own: i32) -> i32 {
+    (own + 500).min(1000)
+}
+
 /// Start the command. Returns its PID, or the spawn error.
 pub fn start(args: &[String], bias: bool) -> std::io::Result<i32> {
     unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) };
@@ -46,9 +52,11 @@ pub fn start(args: &[String], bias: bool) -> std::io::Result<i32> {
     cmd.args(&args[1..]);
     if bias {
         // Make the kernel pick the command before this tool.
+        let own = std::fs::read_to_string("/proc/self/oom_score_adj").unwrap_or_default();
+        let score = biased_score(own.trim().parse().unwrap_or(0)).to_string();
         unsafe {
-            cmd.pre_exec(|| {
-                let _ = std::fs::write("/proc/self/oom_score_adj", "500");
+            cmd.pre_exec(move || {
+                let _ = std::fs::write("/proc/self/oom_score_adj", &score);
                 Ok(())
             })
         };
@@ -88,5 +96,18 @@ pub fn wait(pid: i32, mut tick: impl FnMut() -> Duration) -> Exit {
             break;
         }
         sleep(pause);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::biased_score;
+
+    #[test]
+    fn the_command_scores_above_this_tool() {
+        assert_eq!(biased_score(0), 500);
+        assert_eq!(biased_score(500), 1000);
+        assert_eq!(biased_score(900), 1000);
+        assert_eq!(biased_score(-500), 0);
     }
 }

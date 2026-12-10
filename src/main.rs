@@ -12,7 +12,7 @@ const HELP: &str = "whykilled: run a command and say whether low memory killed i
 
 usage: whykilled [--no-bias] [--] <command> [args...]
 
-  --no-bias    do not raise the command's oom_score_adj to 500
+  --no-bias    do not raise the command's oom_score_adj by 500
   -V, --version
   -h, --help
 
