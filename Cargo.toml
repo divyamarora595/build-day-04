@@ -7,7 +7,7 @@ repository = "https://github.com/divyamarora595/build-day-04"
 readme = "README.md"
 keywords = ["oom", "memory", "linux", "debugging"]
 categories = ["command-line-utilities", "development-tools::debugging"]
-description = "Run a command and say whether low memory killed it"
+description = "Run a command. If low memory killed it, say so and name the process that grew."
 
 [dependencies]
 libc = "0.2"

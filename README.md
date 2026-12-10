@@ -1,26 +1,85 @@
+<div align="center">
+
 # whykilled
+
+**Your command died. Find out if memory killed it, and which process grew.**
 
 [![ci](https://github.com/divyamarora595/build-day-04/actions/workflows/ci.yml/badge.svg)](https://github.com/divyamarora595/build-day-04/actions/workflows/ci.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey.svg)
+![built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)
 
-**Find out why your command died.** Run `whykilled <command>`. If low memory killed it,
-it says so and names the process that grew. If it is not sure, it says that.
+<img src="docs/screenshots/memory-kill-desktop.png" alt="whykilled HTML report: Memory killed it, with the culprit and a memory timeline" width="760">
 
-```
+</div>
+
+A build or job ends with `Killed` and exit code 137. Was it memory? Which of the 40 child
+processes did it? `whykilled` runs your command, watches its whole process tree, reads the
+kernel's own kill counter, and tells you. If it is not sure, it says that instead of guessing.
+
+```console
 $ whykilled ./build.sh
-...
 whykilled: `./build.sh` was killed by the kernel for low memory (cgroup oom_kill rose by 1)
 whykilled: grew most: node build.js (pid 412), peak 1480 MB
 whykilled: kernel peak 1502 MB, limit 2048 MB; totals count shared pages twice
 whykilled: report in whykilled-report.html (command lines are redacted, not perfectly)
 ```
 
-![The HTML report for a memory kill: verdict, culprit and memory timeline](docs/screenshots/memory-kill-desktop.png)
+## Why use it
 
-## Screenshots
+- **Proof, not a guess.** A memory verdict needs the kernel's kill counter to rise.
+  A plain `kill -9` or `exit 137` is reported as unknown.
+- **Names the right process.** In 20 runs of each of 6 kill cases it named the right one every
+  time and a wrong one never. When a process was missed between samples it says so.
+- **Drop-in.** Put it in front of any command. Exit code, stdout, stdin and Ctrl-C behave as
+  with the command alone. Output goes to stderr only, and nothing is printed on success.
+- **A report you can open.** Each run writes a JSON file and one offline HTML page with the
+  verdict, the culprit and a memory timeline. No network, no framework.
+- **Small and cheap.** One Rust binary, three crates. About 60 to 100 ms of extra CPU on a
+  3 second job, less than half of `mprof`'s.
 
-Real reports from the kill tests, taken with Playwright. Dark, offline, keyboard-friendly.
+## Install
+
+Linux only. Needs [Rust](https://rustup.rs). No root needed.
+
+```sh
+git clone https://github.com/divyamarora595/build-day-04 whykilled
+cd whykilled
+./install.sh        # puts whykilled in ~/.local/bin   (PREFIX=/usr/local to change)
+```
+
+Or: `cargo install --git https://github.com/divyamarora595/build-day-04`.
+Remove it with `./install.sh --uninstall`.
+
+## Quick start
+
+```sh
+whykilled npm run build
+whykilled python train.py
+whykilled --no-bias make -j32        # see the note on --no-bias below
+```
+
+Then open `whykilled-report.html`, or read `whykilled-report.json` in a script.
+
+### Verdicts
+
+| Verdict | Meaning |
+|---|---|
+| `memory` | Killed by SIGKILL (or exit 137) and the kernel kill counter rose. |
+| `likely` | Killed the same way, no counter readable, memory was near the limit. |
+| `unknown` | Killed, but no sign of a memory kill. Or another process was the one killed. |
+| `ok` | The command was not killed. |
+
+### About `--no-bias`
+
+By default whykilled raises the command's `oom_score_adj` to 500, so when memory runs out the
+kernel picks your command and not whykilled. **This can change which process the kernel
+kills.** Pass `--no-bias` to leave it alone.
+
+## What the report looks like
+
+Real reports from the kill tests, taken with Playwright. The page is dark, works offline, and the
+chart can be used from the keyboard (arrow keys, Page Up/Down, Home, End).
 
 | A group of processes is named | Not sure, so it says so |
 |---|---|
@@ -28,85 +87,59 @@ Real reports from the kill tests, taken with Playwright. Dark, offline, keyboard
 
 | Command was not killed | Phone width |
 |---|---|
-| ![Not killed](docs/screenshots/not-killed.png) | <img src="docs/screenshots/memory-kill-mobile.png" width="300" alt="Report at phone width"> |
-
-The timeline chart is keyboard-operable: select it, then use the arrow keys, Page Up, Page Down, Home and End.
-
-![Timeline with keyboard focus](docs/screenshots/chart-keyboard-focus.png)
-
-## Install
-
-Linux only. Needs [Rust](https://rustup.rs). No root needed.
-
-```
-git clone https://github.com/divyamarora595/build-day-04 whykilled
-cd whykilled
-./install.sh              # installs to ~/.local/bin; PREFIX=/usr/local for another place
-```
-
-Or with cargo: `cargo install --git https://github.com/divyamarora595/build-day-04`.
-Remove it with `./install.sh --uninstall`.
-
-## Use
-
-```
-whykilled [--no-bias] [--] <command> [args...]
-```
-
-Put it in front of any command: `whykilled npm run build`, `whykilled python train.py`.
-
-- The exit code, stdout, stdin and Ctrl-C behave as with the command alone.
-  Whykilled prints only to stderr, and prints nothing when the command was not killed.
-- Each run writes `whykilled-report.json` and `whykilled-report.html` (one offline file,
-  no network) in the current directory.
-- By default the command's `oom_score_adj` is raised to 500, so the kernel picks the
-  command before whykilled. **This changes which process the kernel kills.** Pass
-  `--no-bias` to turn it off.
-
-### Verdicts
-
-| verdict | meaning |
-|---|---|
-| `memory` | killed by SIGKILL (or exit 137) and the kernel kill counter rose |
-| `likely` | killed the same way, no counter readable, memory near the limit |
-| `unknown` | killed, no sign of a memory kill (or another process was the one killed) |
-| `ok` | not killed |
-
-A process is named only when whykilled saw it near its real peak. Otherwise it says
-that a process reached N MB between samples, and does not guess.
+| ![Not killed](docs/screenshots/not-killed.png) | <img src="docs/screenshots/memory-kill-mobile.png" width="260" alt="Report at phone width"> |
 
 ## How it works
 
-- Samples `/proc/PID/stat` of the command and every descendant (it sets itself as child
-  subreaper, so orphans stay in the tree). A process is its PID plus start time.
-- Every 50 ms, or every 10 ms when free memory in the limit is under 25 percent.
-- Proof comes from `memory.events` (cgroup v2), `memory.oom_control` (cgroup v1), else
-  `/proc/vmstat`. It creates no cgroups.
-- The kernel's own peak (`getrusage`) catches a miss: a process is named only if its
-  sampled peak is at least 80 percent of the kernel peak and it held at least 60 percent
-  of the most memory the tree held at one moment. A group of 3 or more same-named
-  processes is named when they held most of the memory at the same time.
+1. Starts your command and sets itself as child subreaper, so orphaned processes stay in its tree.
+2. Samples `/proc/PID/stat` for every descendant, every 50 ms, or every 10 ms when free memory in
+   the limit drops under 25 percent. A process is its PID plus start time, because PIDs are reused.
+3. Reads the kernel kill counter: `memory.events` (cgroup v2), `memory.oom_control` (cgroup v1),
+   else `/proc/vmstat`. It creates no cgroups.
+4. Compares its samples with the kernel's own peak (`getrusage`). It names a process only if it
+   saw it at 80 percent or more of that peak, and it held 60 percent or more of the most memory
+   the tree held at one moment. Three or more same-named processes that held memory at the same
+   time are named as a group.
+
+## Measured
+
+On one machine, 2026-12-10: Linux 6.18, cgroup v1, root, 200 MB limit.
+
+| Case, 20 runs each | Named right | Named wrong |
+|---|---|---|
+| slow growth, fast growth, with and without a 60 MB holder | 80 of 80 | 0 |
+| 1 GB at once | 20 of 20 | 0 |
+| 8 workers of 60 MB (named as a group) | 20 of 20 | 0 |
+| killed with no memory problem (2 cases) | nobody blamed, 40 of 40 | 0 |
+
+Full tables, overhead numbers, the comparison with `mprof`, and the independent review are in
+[docs/benchmarks.md](docs/benchmarks.md). Not tested on cgroup v2, as a normal user, or on other kernels.
 
 ## Limits
 
-- The command line may hold secrets. Values after words like token, key, password, URL
-  `user:pass@`, `-u user:pass`, `-pSECRET`, known token prefixes and `Authorization:`/`Cookie:`
+- Command lines can hold secrets. Values after words like token, key and password, URL
+  `user:pass@`, `-u user:pass`, `-pSECRET`, known token prefixes and `Authorization:` or `Cookie:`
   headers are hidden. **This is not complete.** Read the report before you share it.
 - The kill counter covers the whole cgroup or machine, so another program can raise it.
   The report shows what the proof was.
-- Totals count shared pages more than once, so they are an upper limit.
-- A tool with its own heap limit (Node, the JVM) can stop without a kernel kill. Out of scope.
-- If your command survives and a child is OOM-killed (for example `make` after a compiler
-  dies), the exit code is not 137 and the verdict is `ok`.
+- Memory totals count shared pages more than once, so they are an upper limit.
+- A runtime with its own heap limit (Node, the JVM) can stop without a kernel kill. Out of scope.
+- If your command survives and one of its children is OOM-killed, the verdict is `ok`.
 - A child that moves itself into its own session is not reached by Ctrl-C forwarding.
-- The HTML page was checked in Chromium only ([review](docs/benchmarks.md#review)). Not tested in Firefox or Safari,
-  with a screen reader, in forced-colours mode, or with touch.
+- The report page was checked in Chromium only. Not tested in Firefox or Safari, with a screen
+  reader, or in forced-colours mode.
 
-## More
+## Develop
 
-- [Benchmarks, kill tests and review results](docs/benchmarks.md)
-- [Plan](docs/plan.md) and [report format](docs/brief.md)
-- Contributing: `make test`; `sudo make kill-tests` runs the real kill suite (needs root and a
-  writable memory cgroup). Layout: `src/` the tool, `src/report.html` the report page, `tests/`
-  and `demo/` the kill tests, `review/` the independent review.
-- [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+```sh
+make test            # unit tests and clippy
+sudo make kill-tests # the real kill suite; needs root and a writable memory cgroup
+```
+
+`src/` the tool, `src/report.html` the report page, `tests/` and `demo/` the kill tests,
+`review/` the independent review, `docs/` the plan and report format.
+See also the [changelog](CHANGELOG.md).
+
+## License
+
+[MIT](LICENSE)
