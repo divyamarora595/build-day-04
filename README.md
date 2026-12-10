@@ -1,5 +1,9 @@
 # whykilled
 
+[![ci](https://github.com/divyamarora595/build-day-04/actions/workflows/ci.yml/badge.svg)](https://github.com/divyamarora595/build-day-04/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![platform: Linux](https://img.shields.io/badge/platform-Linux-lightgrey.svg)
+
 **Find out why your command died.** Run `whykilled <command>`. If low memory killed it,
 it says so and names the process that grew. If it is not sure, it says that.
 
@@ -12,7 +16,23 @@ whykilled: kernel peak 1502 MB, limit 2048 MB; totals count shared pages twice
 whykilled: report in whykilled-report.html (command lines are redacted, not perfectly)
 ```
 
-![report](docs/screenshots/memory-kill-desktop.png)
+![The HTML report for a memory kill: verdict, culprit and memory timeline](docs/screenshots/memory-kill-desktop.png)
+
+## Screenshots
+
+Real reports from the kill tests, taken with Playwright. Dark, offline, keyboard-friendly.
+
+| A group of processes is named | Not sure, so it says so |
+|---|---|
+| ![8 workers named as a group](docs/screenshots/group-culprit.png) | ![Killed, cause unknown](docs/screenshots/unknown-verdict.png) |
+
+| Command was not killed | Phone width |
+|---|---|
+| ![Not killed](docs/screenshots/not-killed.png) | <img src="docs/screenshots/memory-kill-mobile.png" width="300" alt="Report at phone width"> |
+
+The timeline chart is keyboard-operable: select it, then use the arrow keys, Page Up, Page Down, Home and End.
+
+![Timeline with keyboard focus](docs/screenshots/chart-keyboard-focus.png)
 
 ## Install
 
