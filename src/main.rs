@@ -4,7 +4,86 @@ mod runner;
 mod sampler;
 mod verdict;
 
+use report::{redact, Report};
+use std::time::Duration;
+
+const USAGE: &str = "usage: whykilled [--no-bias] [--] <command> [args...]";
+
 fn main() {
-    eprintln!("whykilled: not built yet");
-    std::process::exit(2);
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let mut bias = true;
+    while let Some(a) = args.first() {
+        match a.as_str() {
+            "--no-bias" => bias = false,
+            "--" => {
+                args.remove(0);
+                break;
+            }
+            "-h" | "--help" => {
+                eprintln!("{USAGE}\n  --no-bias  do not raise the command's oom_score_adj to 500");
+                return;
+            }
+            _ => break,
+        }
+        args.remove(0);
+    }
+    if args.is_empty() {
+        eprintln!("{USAGE}");
+        std::process::exit(2);
+    }
+
+    let pid = match runner::start(&args, bias) {
+        Ok(pid) => pid,
+        Err(e) => {
+            let (msg, code) = match e.kind() {
+                std::io::ErrorKind::NotFound => ("command not found".to_string(), 127),
+                std::io::ErrorKind::PermissionDenied => ("permission denied".to_string(), 126),
+                _ => (e.to_string(), 126),
+            };
+            eprintln!("whykilled: {}: {msg}", args[0]);
+            std::process::exit(code);
+        }
+    };
+    let ev = evidence::Evidence::start(pid);
+    let mut sampler = sampler::Sampler::new();
+    let mut sample_ms = 50;
+    let exit = runner::wait(pid, || {
+        sampler.sample();
+        // Sample faster when free memory in the limit drops under 25 percent.
+        let ms = if ev.free_fraction() < 0.25 { 10 } else { 50 };
+        sample_ms = sample_ms.min(ms);
+        Duration::from_millis(ms)
+    });
+
+    let kernel_peak_mb = evidence::kernel_peak_mb();
+    let limit_mb = ev.limit_mb();
+    let answer = verdict::decide(&verdict::Input {
+        exit_code: exit.code,
+        signal: exit.signal,
+        counter: ev.finish(),
+        kernel_peak_mb,
+        sampled_total_peak_mb: sampler.peak_total_mb,
+        limit_mb,
+        mem_total_mb: ev.mem_total_mb(),
+        procs: &sampler.procs(),
+    });
+    let rep = Report {
+        command: redact(&args.join(" ")),
+        exit_code: exit.code,
+        signal: exit.signal,
+        verdict: answer.verdict,
+        proof: answer.proof,
+        culprit: answer.culprit,
+        kernel_peak_mb,
+        limit_mb,
+        sample_ms,
+        timeline: sampler.timeline,
+    };
+    for line in report::summary(&rep) {
+        eprintln!("{line}");
+    }
+    if let Err(e) = report::write_files(&rep) {
+        eprintln!("whykilled: cannot write the report: {e}");
+    }
+    std::process::exit(exit.code);
 }
