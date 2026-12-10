@@ -24,8 +24,9 @@ jobs:
       - name: real kills on cgroup v2 as a normal user
         run: |
           test "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs
+          echo "oom_score_adj of this step: $(cat /proc/self/oom_score_adj)"
           for c in slow2 split8 survive sigkill; do
-            for i in 1 2 3 4 5; do
+            for i in $(seq 1 20); do
               mkdir -p "run/$c-$i"
               (cd "run/$c-$i" && sudo systemd-run --scope --quiet \
                 -p MemoryMax=200M -p MemorySwapMax=0 -p OOMPolicy=continue \
@@ -33,14 +34,20 @@ jobs:
                 "$GITHUB_WORKSPACE/target/release/whykilled" "$GITHUB_WORKSPACE/demo/bin/wk_$c") || true
             done
           done
+          sudo dmesg | grep -E "Killed process" | grep -E "whykilled|systemd|sudo" || echo "kernel did not kill whykilled"
           python3 - <<'PY'
-          import json, sys
+          import json, os, sys
           want = {"slow2": ("memory", "wk_slow2"), "split8": ("memory", "wk_worker"),
                   "survive": ("child", "wk_slow"), "sigkill": ("unknown", None)}
           bad = 0
           for case, (verdict, name) in want.items():
-              for i in range(1, 6):
-                  r = json.load(open(f"run/{case}-{i}/whykilled-report.json"))
+              for i in range(1, 21):
+                  p = f"run/{case}-{i}/whykilled-report.json"
+                  if not os.path.exists(p):
+                      bad += 1
+                      print(case, i, "NO REPORT")
+                      continue
+                  r = json.load(open(p))
                   c = r["culprit"]
                   got = c["cmd"].split("/")[-1] if c else None
                   ok = r["verdict"] == verdict and (got is None if name is None else bool(got) and got.split()[0] == name)
