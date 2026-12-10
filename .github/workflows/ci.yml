@@ -63,6 +63,10 @@ jobs:
                   c = r["culprit"]
                   got = c["cmd"].split("/")[-1] if c else None
                   ok = r["verdict"] in verdicts and (got is None if name is None else bool(got) and got.split()[0] == name)
+                  # A short report: the sampler was killed. The verdict must hold and nobody is named.
+                  if r.get("sampler_killed"):
+                      seen["short report"] += 1
+                      ok = r["verdict"] in verdicts and got is None
                   bad += not ok
                   right += ok
                   seen[r["verdict"]] += 1
