@@ -1,0 +1,9 @@
+/home/user/wk-tests/tests/results/mprof-20261210T181050Z/split8-14/run.dat	2.246 MiB
+  Child 10734			22.121 MiB
+  Child 10735			30.086 MiB
+  Child 10736			30.121 MiB
+  Child 10737			30.121 MiB
+  Child 10738			30.117 MiB
+  Child 10739			26.090 MiB
+  Child 10740			26.117 MiB
+  Child 10741			26.094 MiB

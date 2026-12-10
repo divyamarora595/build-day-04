@@ -1,0 +1,12 @@
+case      runs oom_kill  exit137
+slow        20       20       20
+fast        20       20       20
+slow2       20       20       20
+fast2       20       20       20
+burst       20       20       20
+split8      20       20       20
+sigkill     20        0       20
+exit137     20        0       20
+
+bare mode: expected oom_kill = runs for kill cases, 0 for sigkill/exit137
+OVERALL: PASS

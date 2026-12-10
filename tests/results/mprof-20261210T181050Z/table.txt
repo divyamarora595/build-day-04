@@ -1,0 +1,20 @@
+case     runs   oom mprof_rc     dat  main_peak_MiB  bigchild_MiB  owner_ok
+---------------------------------------------------------------------------
+slow       20    20       20      20            188             0        20
+fast       20    20       20      20            188             0        20
+slow2      20    20       20      20            128            62        20
+fast2      20    20       20      20            128            62        20
+burst      20    20       20      20            188             0        20
+split8     20    20       20      20              2            22        20
+sigkill    20     0       20      20              2             0        20
+exit137    20     0       20      20              2             0        20
+
+oom      runs where the kernel oom_kill counter rose.
+mprof_rc runs where mprof printed a non-zero-exit-code line (it never says why).
+main_peak_MiB / bigchild_MiB   median over runs of the highest sample of the main series
+         and of the biggest single child series, as written to the .dat file.
+owner_ok runs where the biggest series is the one belonging to the real culprit
+         (main for slow/fast/slow2/fast2/burst, a child for split8, always for sigkill/exit137).
+         mprof shows series by pid, not by command name.
+Runs where mprof's output mentioned memory/oom words: 0
+

@@ -1,0 +1,2 @@
+/home/user/wk-tests/tests/results/mprof-20261210T181050Z/fast2-8/run.dat	128.047 MiB
+  Child 9869			62.168 MiB

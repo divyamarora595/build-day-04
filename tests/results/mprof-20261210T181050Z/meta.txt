@@ -1,0 +1,6 @@
+kernel=6.18.44-fc-v1478
+cgroup_v=1
+limit_mb=200
+runs_per_case=20
+mprof=0.61.0
+command=mprof run --multiprocess -E

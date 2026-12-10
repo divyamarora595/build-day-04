@@ -1,0 +1,2 @@
+/home/user/wk-tests/tests/results/mprof-20261210T181050Z/slow2-4/run.dat	127.809 MiB
+  Child 9460			62.184 MiB
