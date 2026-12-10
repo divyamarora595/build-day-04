@@ -33,8 +33,8 @@ Extra cost on a 3 second job (median of 10 runs, `tests/overhead.py`):
 - In the same kill tests mprof printed a non-zero exit line in 20 of 20 runs of every case
   (including the two with no memory problem) and never said why the program died. It shows
   series by PID, not by command name.
-- I did not run oom-tui, so I make no measured claim about it. It reads the machine
-  continuously, which whykilled does not: whykilled only runs while your command runs.
+- I did not run oom-tui, so I make no measured claim about it. It reads existing kernel logs,
+  so it can explain kills of programs that whykilled did not run.
 
 
 ## Review
