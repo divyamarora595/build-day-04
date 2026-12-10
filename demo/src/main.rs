@@ -57,6 +57,11 @@ fn main() {
     match name.as_str() {
         // 4 MB every 25 ms: about 160 MB/s
         "wk_slow" => grow(4, 25_000),
+        // a build tool that survives: the child is killed, the parent exits 2
+        "wk_survive" => {
+            let ok = spawn("wk_slow").wait().map(|s| s.success()).unwrap_or(false);
+            std::process::exit(if ok { 0 } else { 2 })
+        }
         // 8 MB every 1 ms, as fast as page touching allows
         "wk_fast" => grow(8, 1_000),
         // 1 GB in one go
