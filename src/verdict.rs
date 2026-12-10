@@ -1,7 +1,6 @@
 //! Pure function: samples and evidence in, answer out.
 
 use crate::report::{Culprit, Verdict};
-use std::collections::HashMap;
 
 /// The change of the kernel kill counter during the run.
 #[derive(Debug, Clone, PartialEq)]
@@ -20,6 +19,14 @@ pub struct ProcPeak {
     pub peak_mb: u64,
 }
 
+/// Largest memory a set of same-named processes held at one moment.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GroupPeak {
+    pub name: String,
+    pub peak_mb: u64,
+    pub count: usize,
+}
+
 pub struct Input<'a> {
     pub exit_code: i32,
     pub signal: Option<i32>,
@@ -29,6 +36,7 @@ pub struct Input<'a> {
     pub limit_mb: Option<u64>,
     pub mem_total_mb: u64,
     pub procs: &'a [ProcPeak],
+    pub groups: &'a [GroupPeak],
 }
 
 #[derive(Debug, PartialEq)]
@@ -42,6 +50,12 @@ pub fn decide(i: &Input) -> Answer {
     let killed = i.signal == Some(9) || i.exit_code == 137;
     let (verdict, proof) = match &i.counter {
         _ if !killed => (Verdict::Ok, "the command was not killed by SIGKILL".to_string()),
+        // The counter covers the whole cgroup or machine. If this command never came
+        // near the limit, another process was probably the one killed.
+        Some(c) if c.delta > 0 && !plausible(i, c) => (
+            Verdict::Unknown,
+            format!("{} oom_kill rose by {}, but this command's memory peaked at {} MB, far from the limit", c.scope, c.delta, i.kernel_peak_mb.max(i.sampled_total_peak_mb)),
+        ),
         Some(c) if c.delta > 0 => (Verdict::Memory, format!("{} oom_kill rose by {}", c.scope, c.delta)),
         Some(c) => (Verdict::Unknown, format!("killed, but the {} oom_kill counter did not rise", c.scope)),
         None => {
@@ -57,7 +71,7 @@ pub fn decide(i: &Input) -> Answer {
     if !matches!(verdict, Verdict::Memory | Verdict::Likely) {
         return Answer { verdict, proof, culprit: None };
     }
-    let culprit = name_culprit(i.procs, i.kernel_peak_mb);
+    let culprit = name_culprit(i.procs, i.groups, i.sampled_total_peak_mb, i.kernel_peak_mb);
     let mut proof = proof;
     if culprit.is_none() && i.kernel_peak_mb > 0 {
         proof += &format!("; a process reached {} MB between samples", i.kernel_peak_mb);
@@ -65,30 +79,35 @@ pub fn decide(i: &Input) -> Answer {
     Answer { verdict, proof, culprit }
 }
 
+/// Did this command use enough memory to be the one the kernel killed?
+fn plausible(i: &Input, c: &Counter) -> bool {
+    let peak = i.kernel_peak_mb.max(i.sampled_total_peak_mb);
+    match (c.scope, i.limit_mb) {
+        ("cgroup", Some(limit)) => peak * 2 >= limit,
+        ("cgroup", None) => true,
+        _ => peak * 20 >= i.mem_total_mb,
+    }
+}
+
 /// Name a process only when its sampled peak is at least 80 percent of the
 /// kernel peak. Name a group when many processes with one name hold most of
 /// the memory together.
-fn name_culprit(procs: &[ProcPeak], kernel_peak_mb: u64) -> Option<Culprit> {
+fn name_culprit(procs: &[ProcPeak], groups: &[GroupPeak], total_peak_mb: u64, kernel_peak_mb: u64) -> Option<Culprit> {
     let top = procs.iter().max_by_key(|p| p.peak_mb)?;
-    let total: u64 = procs.iter().map(|p| p.peak_mb).sum();
     let reference = if kernel_peak_mb > 0 { kernel_peak_mb } else { top.peak_mb };
-    if top.peak_mb * 5 < reference * 4 || total == 0 {
+    if top.peak_mb * 5 < reference * 4 || total_peak_mb == 0 {
         return None; // the biggest process was not seen at its real size
     }
-    if top.peak_mb * 10 >= total * 6 {
+    // Shares are of the most memory the whole tree held at one moment.
+    if top.peak_mb * 10 >= total_peak_mb * 6 {
         return Some(Culprit { pid: top.pid, cmd: top.cmd.clone(), peak_mb: top.peak_mb });
     }
-    let mut groups: HashMap<&str, Vec<&ProcPeak>> = HashMap::new();
-    for p in procs {
-        groups.entry(&p.name).or_default().push(p);
-    }
-    let (name, members) = groups.into_iter().max_by_key(|(_, m)| m.iter().map(|p| p.peak_mb).sum::<u64>())?;
-    let sum: u64 = members.iter().map(|p| p.peak_mb).sum();
-    if members.len() < 3 || sum * 10 < total * 6 {
+    let g = groups.iter().filter(|g| g.count >= 3).max_by_key(|g| g.peak_mb)?;
+    if g.peak_mb * 10 < total_peak_mb * 6 {
         return None;
     }
-    let big = members.iter().max_by_key(|p| p.peak_mb)?;
-    Some(Culprit { pid: big.pid, cmd: format!("{name} x{}", members.len()), peak_mb: sum })
+    let big = procs.iter().filter(|p| p.name == g.name).max_by_key(|p| p.peak_mb)?;
+    Some(Culprit { pid: big.pid, cmd: format!("{} x{}", g.name, g.count), peak_mb: g.peak_mb })
 }
 
 #[cfg(test)]
@@ -111,6 +130,7 @@ mod tests {
             limit_mb: Some(200),
             mem_total_mb: 8000,
             procs,
+            groups: &[],
         }
     }
 
@@ -138,8 +158,10 @@ mod tests {
     fn names_a_group_of_eight() {
         let mut procs: Vec<ProcPeak> = (0..8).map(|n| p(100 + n, "worker", 25)).collect();
         procs.push(p(1, "sh", 1));
+        let groups = [GroupPeak { name: "worker".into(), peak_mb: 200, count: 8 }];
         let mut i = input(&procs);
         i.kernel_peak_mb = 25;
+        i.groups = &groups;
         let c = decide(&i).culprit.unwrap();
         assert_eq!(c.cmd, "worker x8");
         assert_eq!(c.peak_mb, 200);
@@ -212,5 +234,29 @@ mod tests {
             assert_eq!(a.verdict, Verdict::Ok);
             assert!(a.culprit.is_none());
         }
+    }
+
+    // Review finding: 30 short-lived workers, one after another, are not a group.
+    #[test]
+    fn workers_that_never_overlapped_are_not_a_group() {
+        let mut procs: Vec<ProcPeak> = (0..30).map(|n| p(100 + n, "worker", 12)).collect();
+        procs.push(p(500, "grower", 150));
+        let groups = [GroupPeak { name: "worker".into(), peak_mb: 12, count: 1 }];
+        let mut i = input(&procs);
+        i.kernel_peak_mb = 300;
+        i.groups = &groups;
+        assert!(decide(&i).culprit.is_none());
+    }
+
+    // Review finding: an unrelated process was killed in the same cgroup.
+    #[test]
+    fn counter_rise_with_tiny_peak_is_not_blamed_on_the_command() {
+        let procs = [p(1, "sh", 1)];
+        let mut i = input(&procs);
+        i.kernel_peak_mb = 1;
+        i.sampled_total_peak_mb = 1;
+        let a = decide(&i);
+        assert_eq!(a.verdict, Verdict::Unknown);
+        assert!(a.culprit.is_none());
     }
 }

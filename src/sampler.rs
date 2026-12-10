@@ -1,7 +1,7 @@
 //! Reads /proc/PID/stat and builds the process tree under this process.
 
 use crate::report::{redact, Point, Usage};
-use crate::verdict::ProcPeak;
+use crate::verdict::{GroupPeak, ProcPeak};
 use std::collections::HashMap;
 use std::fs;
 use std::time::Instant;
@@ -31,6 +31,7 @@ pub struct Sampler {
     stride: u64,
     count: u64,
     pub peak_total_mb: u64,
+    groups: HashMap<String, (u64, usize)>, // name -> most kb and most members at one moment
 }
 
 fn parse_stat(s: &str, page_kb: u64) -> Option<Stat> {
@@ -63,6 +64,7 @@ impl Sampler {
             stride: 1,
             count: 0,
             peak_total_mb: 0,
+            groups: HashMap::new(),
         }
     }
 
@@ -98,6 +100,15 @@ impl Sampler {
             }
             seen.peak_kb = seen.peak_kb.max(s.rss_kb);
         }
+        let mut now: HashMap<&str, (u64, usize)> = HashMap::new();
+        for s in &members {
+            let e = now.entry(&s.comm).or_default();
+            *e = (e.0 + s.rss_kb, e.1 + 1);
+        }
+        for (name, (kb, n)) in now {
+            let e = self.groups.entry(name.to_string()).or_default();
+            *e = (e.0.max(kb), e.1.max(n));
+        }
         let total_mb = members.iter().map(|s| s.rss_kb).sum::<u64>() / 1024;
         self.peak_total_mb = self.peak_total_mb.max(total_mb);
         if self.count.is_multiple_of(self.stride) {
@@ -116,6 +127,11 @@ impl Sampler {
             }
         }
         self.count += 1;
+    }
+
+    pub fn groups(&self) -> Vec<GroupPeak> {
+        let g = self.groups.iter();
+        g.map(|(name, &(kb, count))| GroupPeak { name: name.clone(), peak_mb: kb / 1024, count }).collect()
     }
 
     pub fn procs(&self) -> Vec<ProcPeak> {

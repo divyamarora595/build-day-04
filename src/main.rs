@@ -66,6 +66,7 @@ fn main() {
         limit_mb,
         mem_total_mb: ev.mem_total_mb(),
         procs: &sampler.procs(),
+        groups: &sampler.groups(),
     });
     let rep = Report {
         command: redact(&args.join(" ")),
@@ -84,6 +85,13 @@ fn main() {
     }
     if let Err(e) = report::write_files(&rep) {
         eprintln!("whykilled: cannot write the report: {e}");
+    }
+    // Die of the same signal, so a shell script around us stops on Ctrl-C like it would with the command alone.
+    if let Some(sig @ (libc::SIGINT | libc::SIGTERM | libc::SIGHUP | libc::SIGPIPE)) = exit.signal {
+        unsafe {
+            libc::signal(sig, libc::SIG_DFL);
+            libc::kill(std::process::id() as i32, sig);
+        }
     }
     std::process::exit(exit.code);
 }

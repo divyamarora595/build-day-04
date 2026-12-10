@@ -45,35 +45,68 @@ pub struct Usage {
     pub mb: u64,
 }
 
-const SECRET_WORDS: [&str; 7] = ["token", "key", "password", "passwd", "secret", "auth", "bearer"];
+const SECRET_WORDS: [&str; 14] = [
+    "token", "key", "password", "passwd", "pwd", "secret", "auth", "bearer", "credential", "cookie", "session", "sk", "pass", "cert",
+];
+const SECRET_PREFIXES: [&str; 7] = ["ghp_", "gho_", "ghs_", "github_pat_", "sk-", "xox", "AKIA"];
 
 fn is_secret_word(s: &str) -> bool {
     let s = s.to_lowercase();
     SECRET_WORDS.iter().any(|w| s.contains(w))
 }
 
+/// "user:pw@host" inside a URL or connection string.
+fn hide_userinfo(tok: &str) -> String {
+    match (tok.find("://"), tok.find('@')) {
+        (Some(i), Some(at)) if at > i + 3 && !tok[i + 3..at].contains('/') => {
+            format!("{}[redacted]{}", &tok[..i + 3], &tok[at..])
+        }
+        _ => tok.to_string(),
+    }
+}
+
 /// Hide the values after words like token, key and password. Not complete.
 pub fn redact(cmd: &str) -> String {
-    let mut out = Vec::new();
-    let mut hide_next = false;
+    let mut out: Vec<String> = Vec::new();
+    let mut hide_next = 0u8; // how many following tokens to hide
     for tok in cmd.split_whitespace() {
-        if hide_next {
-            hide_next = is_secret_word(tok); // "Authorization: Bearer xyz"
+        let tok: String = tok.chars().filter(|c| !c.is_control()).collect();
+        if hide_next > 0 && (tok == "=" || tok == ":") {
+            out.push(tok);
+            continue;
+        }
+        if hide_next > 0 {
+            // "Authorization: Bearer xyz", "TOKEN = xyz": keep hiding while the word is a keyword
+            hide_next = if is_secret_word(&tok) && !tok.contains('=') { 1 } else { hide_next - 1 };
             out.push("[redacted]".to_string());
             continue;
         }
+        let prev = out.last().map(String::as_str).unwrap_or("");
+        if matches!(prev, "-u" | "--user" | "--proxy-user") && tok.contains(':') {
+            out.push("[redacted]".to_string());
+            continue;
+        }
+        if SECRET_PREFIXES.iter().any(|p| tok.starts_with(p)) {
+            out.push("[redacted]".to_string());
+            continue;
+        }
+        if tok.len() > 2 && tok.starts_with("-p") && !tok.starts_with("--") {
+            out.push("-p[redacted]".to_string()); // mysql -pSECRET; over-hides -pedantic
+            continue;
+        }
+        let tok = hide_userinfo(&tok);
         match tok.find(['=', ':']) {
             Some(i) if is_secret_word(&tok[..i]) => {
                 if tok.len() > i + 1 {
                     out.push(format!("{}[redacted]", &tok[..=i]));
                 } else {
                     out.push(tok.to_string());
-                    hide_next = true;
+                    hide_next = if tok.ends_with(':') { 2 } else { 1 };
                 }
             }
             Some(_) => out.push(tok.to_string()),
             None => {
-                hide_next = is_secret_word(tok);
+                hide_next = if is_secret_word(&tok) { 1 + u8::from(tok.ends_with(':')) } else { 0 };
                 out.push(tok.to_string());
             }
         }
@@ -122,6 +155,13 @@ mod tests {
         assert_eq!(redact("login --password=hunter2"), "login --password=[redacted]");
         assert_eq!(redact("-H Authorization: Bearer xyz go"), "-H Authorization: [redacted] [redacted] go");
         assert_eq!(redact("npm run build"), "npm run build");
+        assert_eq!(redact("git clone https://user:pw@host/r"), "git clone https://[redacted]@host/r");
+        assert_eq!(redact("curl -u me:pw x"), "curl -u [redacted] x");
+        assert_eq!(redact("curl -H Cookie: session=X y"), "curl -H Cookie: [redacted] [redacted]");
+        assert_eq!(redact("TOKEN = abc run"), "TOKEN = [redacted] run");
+        assert_eq!(redact("a Authorization: Basic QWxh b"), "a Authorization: [redacted] [redacted] b");
+        assert_eq!(redact("push ghp_abcdef"), "push [redacted]");
+        assert_eq!(redact("mysql -pSECRET db"), "mysql -p[redacted] db");
     }
 
     #[test]
