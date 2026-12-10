@@ -9,3 +9,4 @@ names the process that grew, and writes a JSON and an HTML report.
 - The chart draws the total of a group.
 - The command's `oom_score_adj` stays above whykilled's, also where a CI runner sets 500.
 - Sampling pauses right after a kill at a full limit.
+- A second process only waits. If the sampler is killed, you get a short report and the same exit status.

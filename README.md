@@ -74,7 +74,7 @@ Exit code, input and output stay the same as the command alone. Messages go to s
 - `child`, the command was not killed, but the kernel killed a process while your processes filled the limit. It needs a cgroup limit and your processes at 80 percent of it or more.
 - `ok`, the command was not killed and there is no such sign.
 
-By default whykilled raises `oom_score_adj` of your command by 500 above its own, so the kernel picks it before whykilled. This can change which process the kernel kills. Use `--no-bias` to turn it off.
+By default whykilled raises `oom_score_adj` of your command by 500 above its own, and of its sampling process by 100, so the kernel picks your command first and the waiting process last. This can change which process the kernel kills. Use `--no-bias` to turn it off.
 
 ## How it compares
 
@@ -91,11 +91,11 @@ On one machine with Linux 6.18, cgroup v1, 2 CPUs.
 - Seven memory kill cases, 20 runs each, as root. It named the right process or group in 140 of 140.
 - Two cases with no memory problem. It blamed nothing in 40 of 40.
 - Five cases as a normal user, 10 runs each. 50 of 50 were right.
-- Extra CPU on a 3 second job, 52 ms for one process and 104 ms for 64 children. mprof added 129 ms and 201 ms.
+- Extra CPU on a 3 second job, 43 ms for one process and 82 ms for 64 children. mprof added 118 ms and 202 ms.
 
 On GitHub runners with cgroup v2, as a normal user.
 
-- Four cases, 20 runs each, in two CI runs. 153 of 160 were right, 0 were wrong, and 7 wrote no report.
+- Four cases, 20 runs each, in four CI runs. All 320 runs wrote a report and 0 named a wrong process. 17 of them were short reports that name no process.
 
 The report.
 
@@ -106,15 +106,17 @@ See [docs/benchmarks.md](docs/benchmarks.md) and [review/](review/).
 
 ## How it works
 
-1. It starts your command and becomes a child subreaper, so orphan processes stay in its tree.
-2. It reads `/proc/PID/stat` every 50 ms, and every 10 ms when free memory gets low.
-3. It reads the kernel kill counter. It creates no cgroups.
-4. It compares its samples with the peak the kernel reports. If they do not agree, it does not name one process.
+1. It splits into two processes. One only waits, so you still get a report if the other one is killed.
+2. The other starts your command and becomes a child subreaper, so orphan processes stay in its tree.
+3. It reads `/proc/PID/stat` every 50 ms, and every 10 ms when free memory gets low.
+4. It reads the kernel kill counter. It creates no cgroups.
+5. It compares its samples with the peak the kernel reports. If they do not agree, it does not name one process.
 
 ## Known limits
 
 - Linux only.
-- When the limit is full, the kernel can kill whykilled too, and then there is no report. It happened in 7 of 80 runs of two cases on GitHub runners. Two changes to the sampler did not fix it, so the CI badge can show failing.
+- When the limit is full, the kernel can kill the sampling process too. You then get a short report with the verdict and no process name. It happened in 17 of 160 runs of two cases on GitHub runners.
+- If the kernel kills the waiting process too, there is no report. This did not happen in 320 runs.
 - On GitHub runners the kernel sometimes killed the parent after the child. The verdict is then `memory`, which is true, but not `child`.
 - If whykilled starts with `oom_score_adj` at 1000, it cannot raise your command above itself.
 - The tests on GitHub ran with systemd `OOMPolicy=continue`. Other settings are not tested.
@@ -129,7 +131,7 @@ See [docs/benchmarks.md](docs/benchmarks.md) and [review/](review/).
 
 These are ideas, not promises.
 
-- Keep the report when the kernel kills whykilled too, with a small second process that only waits.
+- Name the process in a short report too.
 - Test on arm64 and inside containers.
 - Check the report with a screen reader.
 
