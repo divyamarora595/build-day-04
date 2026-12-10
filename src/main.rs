@@ -61,7 +61,15 @@ fn main() {
     let ev = evidence::Evidence::start(pid);
     let mut sampler = sampler::Sampler::new();
     let mut sample_ms = 50;
+    let mut paused = 0;
     let exit = runner::wait(pid, || {
+        // Sampling opens files. Right after a kill that can make the kernel kill
+        // again and pick this tool, so wait, but not for more than 100 ms.
+        if paused < 50 && ev.is_full_after_a_kill() {
+            paused += 1;
+            return Duration::from_millis(2);
+        }
+        paused = 0;
         sampler.sample();
         // Sample faster when free memory in the limit drops under 25 percent.
         let ms = if ev.free_fraction() < 0.25 { 10 } else { 50 };
