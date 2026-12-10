@@ -4,7 +4,7 @@
 
 **Your command died. See if memory killed it, and which process grew.**
 
-[![ci](https://github.com/divyamarora595/build-day-04/actions/workflows/ci.yml/badge.svg)](https://github.com/divyamarora595/build-day-04/actions/workflows/ci.yml)
+[![ci](https://github.com/divyamarora595/whykilled/actions/workflows/ci.yml/badge.svg)](https://github.com/divyamarora595/whykilled/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ff9280)](LICENSE)
 ![Linux](https://img.shields.io/badge/platform-Linux-9ecbff)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-ffb547)
@@ -20,7 +20,7 @@ A build ends with `Killed` or code 137, and the terminal does not say why. You t
 You need Linux and [Rust](https://rustup.rs).
 
 ```sh
-git clone https://github.com/divyamarora595/build-day-04 whykilled
+git clone https://github.com/divyamarora595/whykilled whykilled
 cd whykilled
 ./install.sh
 ~/.local/bin/whykilled npm run build
@@ -50,6 +50,10 @@ Exit code, input and output stay the same as the command alone. Messages go to s
 
 ![Report naming eight workers as one group](docs/screenshots/group-culprit.png)
 
+**It sees a killed child.** A build tool can survive while the kernel kills one of its workers. The exit code does not say so, but whykilled does.
+
+![Report saying the command ended by itself but a process was killed for low memory](docs/screenshots/child-killed.png)
+
 **It says when it does not know.** A kill with no memory sign gets the verdict unknown, and no process gets the blame.
 
 ![Report saying the command was killed and the cause is unknown](docs/screenshots/unknown-verdict.png)
@@ -67,23 +71,34 @@ Exit code, input and output stay the same as the command alone. Messages go to s
 - `memory`, the command was killed and the kernel kill counter rose.
 - `likely`, it was killed, no counter was readable, and memory was near the limit.
 - `unknown`, it was killed with no sign of a memory kill, or the kernel killed another process.
-- `ok`, the command was not killed.
+- `child`, the command was not killed, but the kernel killed a process while your processes filled the limit. It needs a cgroup limit and your processes at 80 percent of it or more.
+- `ok`, the command was not killed and there is no such sign.
 
-By default whykilled raises `oom_score_adj` of your command to 500, so the kernel picks it before whykilled. This can change which process the kernel kills. Use `--no-bias` to turn it off.
+By default whykilled raises `oom_score_adj` of your command by 500 above its own, so the kernel picks it before whykilled. This can change which process the kernel kills. Use `--no-bias` to turn it off.
 
 ## How it compares
 
-**[mprof](https://pypi.org/project/memory-profiler/)** records memory over a whole run for any program, killed or not. It has better plots and it runs on more than Linux. In our kill tests it showed a non zero exit line but did not say why the program died, and it lists children by PID. whykilled gives a verdict and the process name, and it used less than half of the extra CPU.
+**[mprof](https://pypi.org/project/memory-profiler/)** records memory over a whole run for any program, killed or not. It has better plots and it runs on more than Linux. In our kill tests it showed a non zero exit line but did not say why the program died, and it lists children by PID. whykilled gives a verdict and the process name, and it added less CPU.
 
 **[oom-tui](https://github.com/Ashfaaq98/oom-tui)** reads kernel logs after a kill, so it can explain kills of programs you did not wrap. whykilled cannot do that. oom-tui needs access to those logs. I read its page and did not run it.
 
 ## Numbers
 
-Measured on Dec 10 2026, on one machine with Linux 6.18, cgroup v1, as root, with a 200 MB limit.
+Measured on Dec 10 2026, with a 200 MB limit.
 
-- Six memory kill cases, 20 runs each. It named the right process or group in 120 of 120.
+On one machine with Linux 6.18, cgroup v1, 2 CPUs.
+
+- Seven memory kill cases, 20 runs each, as root. It named the right process or group in 140 of 140.
 - Two cases with no memory problem. It blamed nothing in 40 of 40.
-- Extra CPU on a 3 second job, 64 ms for one process and 99 ms for 64 children. mprof added 146 ms and 221 ms.
+- Five cases as a normal user, 10 runs each. 50 of 50 were right.
+- Extra CPU on a 3 second job, 52 ms for one process and 104 ms for 64 children. mprof added 129 ms and 201 ms.
+
+On GitHub runners with cgroup v2, as a normal user.
+
+- Four cases, 20 runs each, in two CI runs. 153 of 160 were right, 0 were wrong, and 7 wrote no report.
+
+The report.
+
 - Accessibility scan with axe-core on six reports, 0 violations. Some contrast checks still need a manual look.
 - Lighthouse on one report, performance 100, accessibility 100, best practices 100, SEO 91.
 
@@ -98,11 +113,14 @@ See [docs/benchmarks.md](docs/benchmarks.md) and [review/](review/).
 
 ## Known limits
 
-- Linux only. Not tested on cgroup v2, as a normal user, or on other kernels.
+- Linux only.
+- When the limit is full, the kernel can kill whykilled too, and then there is no report. It happened in 7 of 80 runs of two cases on GitHub runners. Two changes to the sampler did not fix it, so the CI badge can show failing.
+- On GitHub runners the kernel sometimes killed the parent after the child. The verdict is then `memory`, which is true, but not `child`.
+- If whykilled starts with `oom_score_adj` at 1000, it cannot raise your command above itself.
+- The tests on GitHub ran with systemd `OOMPolicy=continue`. Other settings are not tested.
 - The kill counter covers the whole cgroup or machine, so another program can raise it.
 - Memory totals count shared pages more than once, so they are an upper limit.
 - A runtime with its own heap limit, like Node or Java, can stop with no kernel kill.
-- If your command survives and the kernel kills one of its children, the verdict is `ok`.
 - Ctrl C does not reach a child that starts its own session.
 - Secrets in command lines are hidden by pattern, and this is not complete. Read a report before you share it.
 - The report was checked in Chromium only, not with a screen reader.
@@ -111,9 +129,9 @@ See [docs/benchmarks.md](docs/benchmarks.md) and [review/](review/).
 
 These are ideas, not promises.
 
-- Test on cgroup v2 and as a normal user.
-- Report a killed child even when the command survives.
-- Draw the group total as its own line on the chart.
+- Keep the report when the kernel kills whykilled too, with a small second process that only waits.
+- Test on arm64 and inside containers.
+- Check the report with a screen reader.
 
 ## Contributing
 
