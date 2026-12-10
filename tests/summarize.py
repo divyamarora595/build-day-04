@@ -18,6 +18,7 @@ CASES = {
     "fast2":   (r"\bwk_fast2\b",  True,  "kill"),
     "burst":   (r"\bwk_burst\b",  False, "kill"),
     "split8":  (r"\bwk_worker\b", False, "kill"),   # a group of workers also counts
+    "survive": (r"\bwk_slow\b",   True,  "kill"),   # command lives, its child is killed
     "sigkill": (None,             False, "nomem"),
     "exit137": (None,             False, "nomem"),
 }
@@ -49,7 +50,9 @@ for line in open(os.path.join(d, "runs.jsonl")):
     pat, _, kind = CASES[c]
     if kind == "nomem" and v in ("memory", "likely"):
         s["falsemem"] += 1
-    if cul is None:
+    if c == "survive" and v != "child":
+        s["unsure"] += 1
+    elif cul is None:
         s["unsure"] += 1
         if kind == "nomem":
             s["ok"] += 1   # naming nobody is the right answer here
