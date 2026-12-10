@@ -22,6 +22,8 @@ pub enum Verdict {
     Memory,
     Likely,
     Unknown,
+    /// The command ended by itself, but a process was killed for low memory.
+    Child,
     Ok,
 }
 
@@ -30,6 +32,16 @@ pub struct Culprit {
     pub pid: i32,
     pub cmd: String,
     pub peak_mb: u64,
+    /// Process name, set only when the culprit is a group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+}
+
+/// Memory held together by processes with one name.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GroupUsage {
+    pub name: String,
+    pub mb: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,6 +49,9 @@ pub struct Point {
     pub t_ms: u64,
     pub total_mb: u64,
     pub top: Vec<Usage>,
+    /// The largest group of three or more same-named processes at this moment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupUsage>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -127,12 +142,13 @@ pub fn write_files(r: &Report) -> std::io::Result<()> {
 pub fn summary(r: &Report) -> Vec<String> {
     let head = match r.verdict {
         Verdict::Ok => return Vec::new(),
-        Verdict::Memory => "killed by the kernel for low memory",
-        Verdict::Likely => "probably killed for low memory",
-        Verdict::Unknown => "killed, cause unknown",
+        Verdict::Memory => "was killed by the kernel for low memory",
+        Verdict::Likely => "was probably killed for low memory",
+        Verdict::Unknown => "was killed, cause unknown",
+        Verdict::Child => "ended by itself, but a process was killed for low memory",
     };
-    let mut lines = vec![format!("whykilled: `{}` was {head} ({})", r.command, r.proof)];
-    if matches!(r.verdict, Verdict::Memory | Verdict::Likely) {
+    let mut lines = vec![format!("whykilled: `{}` {head} ({})", r.command, r.proof)];
+    if matches!(r.verdict, Verdict::Memory | Verdict::Likely | Verdict::Child) {
         lines.push(match &r.culprit {
             Some(c) => format!("whykilled: grew most: {} (pid {}), peak {} MB", c.cmd, c.pid, c.peak_mb),
             None => "whykilled: no process can be named with confidence".to_string(),

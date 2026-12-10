@@ -221,13 +221,14 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
   var VERDICTS = {
     memory: ["Memory killed it", "The command was killed and there is proof that memory ran out."],
     likely: ["Likely memory", "The command was killed and memory was near the limit. No kill counter could confirm it."],
+    child: ["Memory killed part of it", "The command ended by itself, but a process was killed for low memory during this run. Its memory use points to this command."],
     unknown: ["Killed, cause unknown", "The command was killed, but nothing points to memory."],
     ok: ["No memory kill", "This run does not show a kill caused by low memory."]
   };
 
   function verdictPanel(r) {
     var v = VERDICTS[r.verdict];
-    var hot = r.verdict === "memory" || r.verdict === "likely";
+    var hot = r.verdict === "memory" || r.verdict === "likely" || r.verdict === "child";
     return el("section", { "class": hot ? "panel hot" : "panel", "aria-labelledby": "verdict-h" }, [
       el("p", { "class": "eyebrow", text: "whykilled verdict" }),
       el("h1", { id: "verdict-h", text: v[0] }),
@@ -246,7 +247,7 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
   }
 
   function culpritPanel(r) {
-    var hot = r.verdict === "memory" || r.verdict === "likely";
+    var hot = r.verdict === "memory" || r.verdict === "likely" || r.verdict === "child";
     var c = r.culprit;
     var kids;
     if (c) {
@@ -255,8 +256,8 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
         el("p", { "class": "big", text: mb(c.peak_mb) }),
         el("p", { "class": "muted", text: "Peak memory in samples" }),
         commandBlock(c.cmd),
-        facts([["PID", String(c.pid)]]),
-        el("p", { "class": "muted", text: "If this is a group of processes, the peak is the group total and the PID is its largest member." })
+        facts([[c.group ? "Largest member PID" : "PID", String(c.pid)]]),
+        c.group ? el("p", { "class": "muted", text: "This is a group of processes. The peak is the group total." }) : null
       ];
     } else {
       kids = [
@@ -276,7 +277,11 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
     return top.map(function (u) { return "PID " + u.pid + ": " + mb(u.mb); }).join(", ");
   }
 
-  function summaryText(points, pid) {
+  function groupText(p) {
+    return p.group ? ", " + visible(p.group.name) + " group: " + mb(p.group.mb) : "";
+  }
+
+  function summaryText(points, pid, group) {
     var first = points[0], last = points[points.length - 1], peak = first, own = null, ownAt = 0;
     points.forEach(function (p) {
       if (p.total_mb > peak.total_mb) peak = p;
@@ -289,7 +294,12 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
       : num(points.length) + " samples from " + time(first.t_ms) + " to " + time(last.t_ms) +
         ". Total memory started at " + mb(first.total_mb) + ", peaked at " + mb(peak.total_mb) +
         " at " + time(peak.t_ms) + " and ended at " + mb(last.total_mb) + ".";
-    if (own !== null) text += " PID " + pid + " peaked at " + mb(own) + " at " + time(ownAt) + ".";
+    if (group) {
+      points.forEach(function (p) {
+        if (p.group && p.group.name === group && (own === null || p.group.mb > own)) { own = p.group.mb; ownAt = p.t_ms; }
+      });
+    }
+    if (own !== null) text += (group ? " The " + visible(group) + " group" : " PID " + pid) + " peaked at " + mb(own) + " at " + time(ownAt) + ".";
     return text;
   }
 
@@ -299,7 +309,7 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
       rows.appendChild(el("tr", null, [
         el("td", { text: time(p.t_ms) }),
         el("td", { text: mb(p.total_mb) }),
-        el("td", { text: usageText(p.top) })
+        el("td", { text: usageText(p.top) + groupText(p) })
       ]));
     });
     return el("table", null, [
@@ -329,7 +339,10 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
     }
 
     var pid = r.culprit ? r.culprit.pid : null;
+    var group = r.culprit && r.culprit.group ? r.culprit.group : null;
     var own = points.map(function (p) {
+      // For a group the dashed line is the group total, not one process.
+      if (group) return p.group && p.group.name === group ? p.group.mb : null;
       var hit = p.top.filter(function (u) { return u.pid === pid; })[0];
       return hit ? hit.mb : null;
     });
@@ -345,7 +358,7 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
     var t0 = points[0].t_ms;
     var span = points[points.length - 1].t_ms - t0;
 
-    section.appendChild(el("p", { text: summaryText(points, hasOwn ? pid : null) }));
+    section.appendChild(el("p", { text: summaryText(points, hasOwn && !group ? pid : null, hasOwn ? group : null) }));
     section.appendChild(el("p", { "class": "muted", text: "Total memory is an upper limit, because shared pages are counted more than once." }));
     if (r.limit_mb !== null && !showLimit) {
       section.appendChild(el("p", { "class": "muted", text: "The limit of " + mb(r.limit_mb) + " is far above these values and is not drawn." }));
@@ -356,7 +369,7 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
     }
     section.appendChild(el("ul", { "class": "legend" }, [
       key("key", "Total (upper limit)"),
-      hasOwn ? key("key proc-key", "PID " + pid) : null,
+      hasOwn ? key("key proc-key", group ? visible(group) + " group total" : "PID " + pid) : null,
       showLimit ? key("key limit-key", "Limit " + mb(r.limit_mb)) : null,
       key("key kernel-key", "Kernel peak " + mb(r.kernel_peak_mb))
     ]));
@@ -394,7 +407,7 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
     function select(i) {
       selected = Math.max(0, Math.min(points.length - 1, i));
       var p = points[selected];
-      var text = time(p.t_ms) + ", total " + mb(p.total_mb) + ", " + usageText(p.top);
+      var text = time(p.t_ms) + ", total " + mb(p.total_mb) + ", " + usageText(p.top) + groupText(p);
       chart.setAttribute("aria-valuenow", String(selected + 1));
       chart.setAttribute("aria-valuetext", "Sample " + (selected + 1) + " of " + points.length + ": " + text);
       readout.textContent = text;

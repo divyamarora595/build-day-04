@@ -1,6 +1,6 @@
 //! Reads /proc/PID/stat and builds the process tree under this process.
 
-use crate::report::{redact, Point, Usage};
+use crate::report::{redact, GroupUsage, Point, Usage};
 use crate::verdict::{GroupPeak, ProcPeak};
 use std::collections::HashMap;
 use std::fs;
@@ -105,6 +105,8 @@ impl Sampler {
             let e = now.entry(&s.comm).or_default();
             *e = (e.0 + s.rss_kb, e.1 + 1);
         }
+        let big = now.iter().filter(|(_, v)| v.1 >= 3).max_by_key(|(_, v)| v.0);
+        let big = big.map(|(name, v)| GroupUsage { name: name.to_string(), mb: v.0 / 1024 });
         for (name, (kb, n)) in now {
             let e = self.groups.entry(name.to_string()).or_default();
             *e = (e.0.max(kb), e.1.max(n));
@@ -116,7 +118,7 @@ impl Sampler {
             let top = members.iter().take(3).filter(|s| s.rss_kb > 0);
             let top = top.map(|s| Usage { pid: s.pid, mb: s.rss_kb / 1024 }).collect();
             let t_ms = self.began.elapsed().as_millis() as u64;
-            self.timeline.push(Point { t_ms, total_mb, top });
+            self.timeline.push(Point { t_ms, total_mb, top, group: big });
             if self.timeline.len() > MAX_POINTS {
                 let mut keep = false;
                 self.timeline.retain(|_| {

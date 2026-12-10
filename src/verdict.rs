@@ -49,6 +49,12 @@ pub struct Answer {
 pub fn decide(i: &Input) -> Answer {
     let killed = i.signal == Some(9) || i.exit_code == 137;
     let (verdict, proof) = match &i.counter {
+        // The command ended by itself, but the kernel killed something while its tree
+        // was close to the limit. Only the cgroup counter is narrow enough to say this.
+        Some(c) if !killed && i.signal.is_none() && c.scope == "cgroup" && c.delta > 0 && near_limit(i) => (
+            Verdict::Child,
+            format!("cgroup oom_kill rose by {}, and this command's memory reached {} of {} MB", c.delta, i.sampled_total_peak_mb, i.limit_mb.unwrap_or(0)),
+        ),
         _ if !killed => (Verdict::Ok, "the command was not killed by SIGKILL".to_string()),
         // The counter covers the whole cgroup or machine. If this command never came
         // near the limit, another process was probably the one killed.
@@ -68,7 +74,7 @@ pub fn decide(i: &Input) -> Answer {
             }
         }
     };
-    if !matches!(verdict, Verdict::Memory | Verdict::Likely) {
+    if !matches!(verdict, Verdict::Memory | Verdict::Likely | Verdict::Child) {
         return Answer { verdict, proof, culprit: None };
     }
     let culprit = name_culprit(i.procs, i.groups, i.sampled_total_peak_mb, i.kernel_peak_mb);
@@ -77,6 +83,11 @@ pub fn decide(i: &Input) -> Answer {
         proof += &format!("; a process reached {} MB between samples", i.kernel_peak_mb);
     }
     Answer { verdict, proof, culprit }
+}
+
+/// Did the whole tree reach 80 percent of the limit?
+fn near_limit(i: &Input) -> bool {
+    i.limit_mb.is_some_and(|l| i.sampled_total_peak_mb * 5 >= l * 4)
 }
 
 /// Did this command use enough memory to be the one the kernel killed?
@@ -100,14 +111,14 @@ fn name_culprit(procs: &[ProcPeak], groups: &[GroupPeak], total_peak_mb: u64, ke
     }
     // Shares are of the most memory the whole tree held at one moment.
     if top.peak_mb * 10 >= total_peak_mb * 6 {
-        return Some(Culprit { pid: top.pid, cmd: top.cmd.clone(), peak_mb: top.peak_mb });
+        return Some(Culprit { pid: top.pid, cmd: top.cmd.clone(), peak_mb: top.peak_mb, group: None });
     }
     let g = groups.iter().filter(|g| g.count >= 3).max_by_key(|g| g.peak_mb)?;
     if g.peak_mb * 10 < total_peak_mb * 6 {
         return None;
     }
     let big = procs.iter().filter(|p| p.name == g.name).max_by_key(|p| p.peak_mb)?;
-    Some(Culprit { pid: big.pid, cmd: format!("{} x{}", g.name, g.count), peak_mb: g.peak_mb })
+    Some(Culprit { pid: big.pid, cmd: format!("{} x{}", g.name, g.count), peak_mb: g.peak_mb, group: Some(g.name.clone()) })
 }
 
 #[cfg(test)]
@@ -165,6 +176,7 @@ mod tests {
         let c = decide(&i).culprit.unwrap();
         assert_eq!(c.cmd, "worker x8");
         assert_eq!(c.peak_mb, 200);
+        assert_eq!(c.group.as_deref(), Some("worker"));
     }
 
     #[test]
@@ -224,12 +236,27 @@ mod tests {
     }
 
     #[test]
-    fn other_exits_are_ok_even_if_counter_rose() {
+    fn a_killed_child_is_reported_when_the_command_survives() {
+        let procs = [p(1, "make", 2), p(2, "cc1", 139)];
+        for code in [0, 2] {
+            let mut i = input(&procs);
+            i.exit_code = code;
+            i.signal = None;
+            let a = decide(&i);
+            assert_eq!(a.verdict, Verdict::Child);
+            assert_eq!(a.culprit.unwrap().pid, 2);
+        }
+    }
+
+    // Another program in the same cgroup was killed while this small command ran.
+    #[test]
+    fn other_exits_are_ok_when_the_command_stayed_small() {
         let procs = [p(1, "a", 20)];
         for (code, sig) in [(0, None), (1, None), (143, Some(15))] {
             let mut i = input(&procs);
             i.exit_code = code;
             i.signal = sig;
+            i.sampled_total_peak_mb = 20;
             let a = decide(&i);
             assert_eq!(a.verdict, Verdict::Ok);
             assert!(a.culprit.is_none());
