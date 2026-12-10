@@ -25,16 +25,23 @@ jobs:
         run: |
           test "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs
           echo "oom_score_adj of this step: $(cat /proc/self/oom_score_adj)"
+          shown=0
           for c in slow2 split8 survive sigkill; do
             for i in $(seq 1 20); do
               mkdir -p "run/$c-$i"
+              sudo dmesg -C
               (cd "run/$c-$i" && sudo systemd-run --scope --quiet \
                 -p MemoryMax=200M -p MemorySwapMax=0 -p OOMPolicy=continue \
                 --uid="$(id -u)" --gid="$(id -g)" \
                 "$GITHUB_WORKSPACE/target/release/whykilled" "$GITHUB_WORKSPACE/demo/bin/wk_$c") || true
+              if [ ! -f "run/$c-$i/whykilled-report.json" ] && [ "$shown" -lt 2 ]; then
+                shown=$((shown + 1))
+                echo "NOREPORT DETAILS $c $i"
+                sudo dmesg | grep -E "invoked oom|memory: usage|anon [0-9]|file [0-9]|kernel [0-9]|Tasks state|\[ *[0-9]+\] +[0-9]+|oom-kill:|Killed process|oom_reaper" || echo "no kernel kill message"
+                sudo journalctl --since "-5s" --no-pager | grep -iE "oom|kill|\.scope" | tail -15 || true
+              fi
             done
           done
-          sudo dmesg | grep -E "Killed process" | grep -E "whykilled|systemd|sudo" || echo "kernel did not kill whykilled"
           python3 - <<'PY'
           import collections, json, os, sys
           # In survive the kernel sometimes kills the parent too, then "memory" is the right answer.
