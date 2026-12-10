@@ -1,0 +1,16 @@
+{
+  "command": "npm run build",
+  "exit_code": 137,
+  "signal": null,
+  "verdict": "memory",
+  "proof": "cgroup oom_kill rose by 1",
+  "culprit": {"pid": 412, "cmd": "node build.js", "peak_mb": 1480},
+  "kernel_peak_mb": 1502,
+  "limit_mb": 2048,
+  "sample_ms": 10,
+  "timeline": [
+    {"t_ms": 0, "total_mb": 40, "top": [{"pid": 412, "mb": 31}]},
+    {"t_ms": 500, "total_mb": 620, "top": [{"pid": 412, "mb": 590}]},
+    {"t_ms": 1000, "total_mb": 1530, "top": [{"pid": 412, "mb": 1480}]}
+  ]
+}
