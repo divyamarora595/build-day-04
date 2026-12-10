@@ -4,7 +4,7 @@
 
 **Your command died. See if memory killed it, and which process grew.**
 
-[![ci](https://github.com/divyamarora595/whykilled/actions/workflows/ci.yml/badge.svg)](https://github.com/divyamarora595/whykilled/actions/workflows/ci.yml)
+[![ci](https://github.com/divyamarora595/build-day-04/actions/workflows/ci.yml/badge.svg)](https://github.com/divyamarora595/build-day-04/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ff9280)](LICENSE)
 ![Linux](https://img.shields.io/badge/platform-Linux-9ecbff)
 ![Rust](https://img.shields.io/badge/built%20with-Rust-ffb547)
@@ -20,7 +20,7 @@ A build ends with `Killed` or code 137, and the terminal does not say why. You t
 You need Linux and [Rust](https://rustup.rs).
 
 ```sh
-git clone https://github.com/divyamarora595/whykilled
+git clone https://github.com/divyamarora595/build-day-04 whykilled
 cd whykilled
 ./install.sh
 ~/.local/bin/whykilled npm run build
