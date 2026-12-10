@@ -69,13 +69,20 @@ impl Sampler {
     }
 
     /// One scan of /proc: record every descendant of this process.
-    pub fn sample(&mut self) {
+    /// `stop` is asked before each file is opened. When it says yes the scan is dropped.
+    pub fn sample(&mut self, stop: impl Fn() -> bool) {
         let Ok(dir) = fs::read_dir("/proc") else { return };
-        let all: Vec<Stat> = dir
-            .flatten()
-            .filter(|e| e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()))
-            .filter_map(|e| parse_stat(&fs::read_to_string(e.path().join("stat")).ok()?, self.page_kb))
-            .collect();
+        let mut all = Vec::new();
+        for e in dir.flatten() {
+            if !e.file_name().to_string_lossy().bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            if stop() {
+                return;
+            }
+            let text = fs::read_to_string(e.path().join("stat"));
+            all.extend(text.ok().and_then(|t| parse_stat(&t, self.page_kb)));
+        }
         let mut kids: HashMap<i32, Vec<usize>> = HashMap::new();
         for (i, s) in all.iter().enumerate() {
             kids.entry(s.ppid).or_default().push(i);

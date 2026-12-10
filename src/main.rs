@@ -70,7 +70,7 @@ fn main() {
             return Duration::from_millis(2);
         }
         paused = 0;
-        sampler.sample();
+        sampler.sample(|| ev.is_full_after_a_kill());
         // Sample faster when free memory in the limit drops under 25 percent.
         let ms = if ev.free_fraction() < 0.25 { 10 } else { 50 };
         sample_ms = sample_ms.min(ms);
