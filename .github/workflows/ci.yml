@@ -1,0 +1,16 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release
+      - run: cargo test
+      - run: cargo clippy --all-targets -- -D warnings
+      - name: smoke test
+        run: |
+          out=$(target/release/whykilled sh -c 'echo hi; exit 3' 2>/dev/null); rc=$?
+          test "$out" = hi && test $rc -eq 3

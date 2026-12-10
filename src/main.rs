@@ -8,6 +8,16 @@ use report::{redact, Report};
 use std::time::Duration;
 
 const USAGE: &str = "usage: whykilled [--no-bias] [--] <command> [args...]";
+const HELP: &str = "whykilled: run a command and say whether low memory killed it
+
+usage: whykilled [--no-bias] [--] <command> [args...]
+
+  --no-bias    do not raise the command's oom_score_adj to 500
+  -V, --version
+  -h, --help
+
+Exit code, stdout and stdin are those of the command. Messages go to stderr.
+Each run writes whykilled-report.json and whykilled-report.html to the current directory.";
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -20,7 +30,11 @@ fn main() {
                 break;
             }
             "-h" | "--help" => {
-                eprintln!("{USAGE}\n  --no-bias  do not raise the command's oom_score_adj to 500");
+                println!("{HELP}");
+                return;
+            }
+            "-V" | "--version" => {
+                println!("whykilled {}", env!("CARGO_PKG_VERSION"));
                 return;
             }
             _ => break,
