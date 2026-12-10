@@ -1,0 +1,15 @@
+case     runs correct  wrong  unsure noRep   oom | verdicts | result
+--------------------------------------------------------------------
+slow       20   20 100%      0       0     0    20 | memory=20 | PASS
+fast       20   20 100%      0       0     0    20 | memory=20 | PASS
+slow2      20   20 100%      0       0     0    20 | memory=20 | PASS
+fast2      20   20 100%      0       0     0    20 | memory=20 | PASS
+burst      20   20 100%      0       0     0    20 | memory=20 | PASS
+split8     20   20 100%      0       0     0    20 | memory=20 | PASS
+sigkill    20   20 100%      0      20     0     0 | unknown=20 | PASS
+exit137    20   20 100%      0      20     0     0 | unknown=20 | PASS
+
+correct = right process named (nomem cases: nobody named); wrong = another name;
+unsure = culprit null; oom = runs where the cgroup oom_kill counter rose.
+Bar: wrong = 0 everywhere; correct >= 95% for slow, fast, slow2, fast2.
+OVERALL: PASS

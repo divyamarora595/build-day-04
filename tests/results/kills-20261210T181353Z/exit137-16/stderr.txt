@@ -1,0 +1,2 @@
+whykilled: `/home/user/build-day-04/demo/bin/wk_exit137` was killed, cause unknown (killed, but the cgroup oom_kill counter did not rise)
+whykilled: report in whykilled-report.html (command lines are redacted, not perfectly)
