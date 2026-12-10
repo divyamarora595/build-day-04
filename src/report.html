@@ -1,1 +1,515 @@
-<!doctype html><title>whykilled</title><script type="application/json" id="report-data">__REPORT_JSON__</script>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="dark">
+<title>whykilled report</title>
+<style>
+:root {
+  --bg: #0b0d12;
+  --panel: rgba(255, 255, 255, 0.055);
+  --well: rgba(0, 0, 0, 0.35);
+  --edge: rgba(255, 255, 255, 0.12);
+  --text: #eef0f4;
+  --muted: #b3bac7;
+  --coral: #ff9280;
+  --blue: #8fc7ff;
+  --focus: #ffd9d1;
+  --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(40rem 30rem at 12% 8%, rgba(255, 122, 100, 0.20), transparent 70%),
+    radial-gradient(36rem 32rem at 90% 55%, rgba(90, 140, 255, 0.14), transparent 70%),
+    var(--bg);
+}
+main { max-width: 56rem; margin: 0 auto; padding: 2rem 1rem 3rem; }
+.panel {
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  padding: 1.5rem;
+  margin-bottom: 1rem;
+  min-width: 0;
+}
+h1, h2 { margin: 0 0 0.5rem; line-height: 1.2; }
+h1 { font-size: clamp(1.7rem, 6vw, 2.6rem); }
+h2 { font-size: 1.15rem; }
+p { margin: 0.5rem 0; overflow-wrap: anywhere; }
+.eyebrow { margin: 0 0 0.5rem; color: var(--muted); font-size: 0.9rem; }
+.hot h1 { color: var(--coral); }
+.hot { border-top: 3px solid var(--coral); }
+.muted { color: var(--muted); }
+.mono, code, dd, td, .big { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.big { margin: 0.25rem 0; font-size: clamp(1.8rem, 7vw, 2.8rem); color: var(--coral); line-height: 1.2; }
+dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 1rem 0 0;
+}
+dt { color: var(--muted); font-size: 0.85rem; }
+dd { margin: 0; overflow-wrap: anywhere; }
+code {
+  display: block;
+  padding: 0.6rem 0.75rem;
+  background: var(--well);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+  direction: ltr;
+}
+code.clamped { max-height: 6.5rem; overflow: hidden; }
+button {
+  margin-top: 0.5rem;
+  padding: 0.4rem 0.8rem;
+  font: inherit;
+  color: var(--text);
+  background: var(--well);
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:hover { border-color: var(--coral); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+#chart {
+  position: relative;
+  margin-top: 0.75rem;
+  background: var(--well);
+  border-radius: 8px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+#chart svg { display: block; width: 100%; height: 280px; }
+#chart text { fill: var(--muted); font: 12px var(--mono); }
+.grid { stroke: rgba(255, 255, 255, 0.10); stroke-width: 1; }
+.area { fill: rgba(255, 146, 128, 0.16); }
+.total { fill: none; stroke: var(--coral); stroke-width: 2.5; stroke-linejoin: round; }
+.proc { fill: none; stroke: var(--blue); stroke-width: 2; stroke-dasharray: 7 4; stroke-linejoin: round; }
+.limit { stroke: var(--text); stroke-width: 1.5; }
+.kernel { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 2 4; }
+.cursor { stroke: var(--focus); stroke-width: 1; }
+.dot-total { fill: var(--coral); }
+.dot-proc { fill: var(--blue); }
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin: 0.75rem 0 0; padding: 0; list-style: none; font-size: 0.9rem; }
+.legend li { display: flex; align-items: center; gap: 0.5rem; }
+.key { width: 1.75rem; border-top: 3px solid var(--coral); flex: none; }
+.key.proc-key { border-top: 3px dashed var(--blue); }
+.key.limit-key { border-top: 2px solid var(--text); }
+.key.kernel-key { border-top: 2px dotted var(--muted); }
+#readout { margin-top: 0.75rem; min-height: 3.2rem; }
+details { margin-top: 1rem; }
+summary { cursor: pointer; padding: 0.25rem 0; }
+.scroll { max-height: 22rem; overflow: auto; margin-top: 0.5rem; background: var(--well); border-radius: 8px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+caption { text-align: left; padding: 0.5rem 0.75rem; color: var(--muted); }
+th, td { text-align: left; vertical-align: top; padding: 0.35rem 0.75rem; border-bottom: 1px solid var(--edge); }
+th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-weight: 600; }
+@media (max-width: 30rem) {
+  main { padding: 0.75rem 0.5rem 2rem; }
+  .panel { padding: 1rem; }
+  th, td { padding: 0.35rem 0.4rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel { animation: rise 0.35s ease-out both; }
+  button { transition: border-color 0.15s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .panel { background: #171a21; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+</style>
+</head>
+<body>
+<main id="app">
+<noscript><p>This report needs JavaScript. The same data is in whykilled-report.json.</p></noscript>
+</main>
+<script type="application/json" id="report-data">__REPORT_JSON__</script>
+<script>
+"use strict";
+(function () {
+  var app = document.getElementById("app");
+
+  function el(tag, props, kids) {
+    var node = document.createElement(tag);
+    for (var k in props || {}) {
+      if (k === "text") node.textContent = props[k];
+      else node.setAttribute(k, props[k]);
+    }
+    (kids || []).forEach(function (kid) { if (kid) node.appendChild(kid); });
+    return node;
+  }
+
+  function svg(tag, attrs, text) {
+    var node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (var k in attrs) node.setAttribute(k, attrs[k]);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  // Shows control and text direction characters as escapes, so a command
+  // cannot disguise itself.
+  function hidden(n) {
+    return (n < 32 && n !== 9 && n !== 10) || (n >= 127 && n <= 159) || n === 0x61c ||
+      (n >= 0x200b && n <= 0x200f) || (n >= 0x2028 && n <= 0x202e) ||
+      (n >= 0x2060 && n <= 0x2069) || n === 0xfeff;
+  }
+  function visible(s) {
+    return Array.from(String(s), function (c) {
+      var n = c.charCodeAt(0);
+      return hidden(n) ? "\\u" + ("000" + n.toString(16)).slice(-4) : c;
+    }).join("");
+  }
+
+  function num(n) { return Number(n).toLocaleString("en-US"); }
+  function mb(n) { return num(n) + " MB"; }
+
+  function time(ms) {
+    if (ms < 1000) return num(ms) + " ms";
+    if (ms < 60000) return (ms / 1000).toFixed(2) + " s";
+    var s = Math.round(ms / 1000);
+    return Math.floor(s / 60) + " min " + (s % 60) + " s";
+  }
+
+  function signalName(n) {
+    var names = { 1: "SIGHUP", 2: "SIGINT", 3: "SIGQUIT", 4: "SIGILL", 6: "SIGABRT", 7: "SIGBUS", 8: "SIGFPE", 9: "SIGKILL", 11: "SIGSEGV", 13: "SIGPIPE", 15: "SIGTERM" };
+    return names[n] ? n + " (" + names[n] + ")" : String(n);
+  }
+
+  function commandBlock(text) {
+    var shown = visible(text);
+    var code = el("code", { text: shown });
+    var box = el("div", null, [code]);
+    if (shown.length > 300 || shown.split("\n").length > 4) {
+      code.className = "clamped";
+      var button = el("button", { type: "button", "aria-expanded": "false", text: "Show full command (" + num(shown.length) + " characters)" });
+      var label = button.textContent;
+      button.addEventListener("click", function () {
+        var open = code.classList.toggle("clamped") === false;
+        button.setAttribute("aria-expanded", String(open));
+        button.textContent = open ? "Show less" : label;
+      });
+      box.appendChild(button);
+    }
+    return box;
+  }
+
+  function facts(pairs) {
+    return el("dl", null, pairs.map(function (p) {
+      return el("div", null, [el("dt", { text: p[0] }), el("dd", { text: p[1] })]);
+    }));
+  }
+
+  var VERDICTS = {
+    memory: ["Memory killed it", "The command was killed and there is proof that memory ran out."],
+    likely: ["Likely memory", "The command was killed and memory was near the limit. No kill counter could confirm it."],
+    unknown: ["Killed, cause unknown", "The command was killed, but nothing points to memory."],
+    ok: ["No memory kill", "This run does not show a kill caused by low memory."]
+  };
+
+  function verdictPanel(r) {
+    var v = VERDICTS[r.verdict];
+    var hot = r.verdict === "memory" || r.verdict === "likely";
+    return el("section", { "class": hot ? "panel hot" : "panel", "aria-labelledby": "verdict-h" }, [
+      el("p", { "class": "eyebrow", text: "whykilled verdict" }),
+      el("h1", { id: "verdict-h", text: v[0] }),
+      el("p", { text: v[1] }),
+      el("p", null, [el("span", { "class": "muted", text: "Proof: " }), el("span", { text: visible(r.proof || "none recorded") })]),
+      el("p", { "class": "muted", text: "Command" }),
+      commandBlock(r.command),
+      facts([
+        ["Exit code", String(r.exit_code)],
+        ["Ending signal", r.signal === null ? "none" : signalName(r.signal)],
+        ["Memory limit", r.limit_mb === null ? "no limit" : mb(r.limit_mb)],
+        ["Kernel peak, largest single process", mb(r.kernel_peak_mb)],
+        ["Sample interval", num(r.sample_ms) + " ms"]
+      ])
+    ]);
+  }
+
+  function culpritPanel(r) {
+    var hot = r.verdict === "memory" || r.verdict === "likely";
+    var c = r.culprit;
+    var kids;
+    if (c) {
+      kids = [
+        el("h2", { id: "culprit-h", text: hot ? "Culprit" : "Largest process seen" }),
+        el("p", { "class": "big", text: mb(c.peak_mb) }),
+        el("p", { "class": "muted", text: "Peak memory in samples" }),
+        commandBlock(c.cmd),
+        facts([["PID", String(c.pid)]]),
+        el("p", { "class": "muted", text: "If this is a group of processes, the peak is the group total and the PID is its largest member." })
+      ];
+    } else {
+      kids = [
+        el("h2", { id: "culprit-h", text: "No process named" }),
+        el("p", { "class": "big", text: mb(r.kernel_peak_mb) }),
+        el("p", { "class": "muted", text: "Kernel peak: the most memory any one finished process used" }),
+        el("p", { text: hot
+          ? "Memory is the cause, but the samples cannot say which process it was, so none is blamed."
+          : "No process is blamed for this run." })
+      ];
+    }
+    return el("section", { "class": "panel", "aria-labelledby": "culprit-h" }, kids);
+  }
+
+  function usageText(top) {
+    if (!top.length) return "no processes listed";
+    return top.map(function (u) { return "PID " + u.pid + ": " + mb(u.mb); }).join(", ");
+  }
+
+  function summaryText(points, pid) {
+    var first = points[0], last = points[points.length - 1], peak = first, own = null, ownAt = 0;
+    points.forEach(function (p) {
+      if (p.total_mb > peak.total_mb) peak = p;
+      p.top.forEach(function (u) {
+        if (u.pid === pid && (own === null || u.mb > own)) { own = u.mb; ownAt = p.t_ms; }
+      });
+    });
+    var text = points.length === 1
+      ? "One sample, at " + time(first.t_ms) + ": total memory " + mb(first.total_mb) + "."
+      : num(points.length) + " samples from " + time(first.t_ms) + " to " + time(last.t_ms) +
+        ". Total memory started at " + mb(first.total_mb) + ", peaked at " + mb(peak.total_mb) +
+        " at " + time(peak.t_ms) + " and ended at " + mb(last.total_mb) + ".";
+    if (own !== null) text += " PID " + pid + " peaked at " + mb(own) + " at " + time(ownAt) + ".";
+    return text;
+  }
+
+  function table(points) {
+    var rows = el("tbody");
+    points.forEach(function (p) {
+      rows.appendChild(el("tr", null, [
+        el("td", { text: time(p.t_ms) }),
+        el("td", { text: mb(p.total_mb) }),
+        el("td", { text: usageText(p.top) })
+      ]));
+    });
+    return el("table", null, [
+      el("caption", { text: "Every sample. Totals are an upper limit." }),
+      el("thead", null, [el("tr", null, ["Time", "Total", "Top processes"].map(function (h) {
+        return el("th", { scope: "col", text: h });
+      }))]),
+      rows
+    ]);
+  }
+
+  function niceStep(max) {
+    var raw = max / 4;
+    var base = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var f = raw / base;
+    return Math.max(1, (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * base);
+  }
+
+  function timelinePanel(r) {
+    var points = r.timeline;
+    var section = el("section", { "class": "panel", "aria-labelledby": "timeline-h" }, [
+      el("h2", { id: "timeline-h", text: "Memory timeline" })
+    ]);
+    if (!points.length) {
+      section.appendChild(el("p", { text: "No samples were recorded. The command may have ended before the first sample." }));
+      return { node: section };
+    }
+
+    var pid = r.culprit ? r.culprit.pid : null;
+    var own = points.map(function (p) {
+      var hit = p.top.filter(function (u) { return u.pid === pid; })[0];
+      return hit ? hit.mb : null;
+    });
+    var hasOwn = own.some(function (v) { return v !== null; });
+
+    var dataMax = points.reduce(function (m, p) { return Math.max(m, p.total_mb); }, 1);
+    dataMax = Math.max(dataMax, r.kernel_peak_mb);
+    // A limit far above the data would flatten the curve, so leave it off then.
+    var showLimit = r.limit_mb !== null && r.limit_mb <= dataMax * 4;
+    var top = showLimit ? Math.max(dataMax, r.limit_mb) : dataMax;
+    var step = niceStep(top);
+    var yMax = Math.ceil(top * 1.02 / step) * step;
+    var t0 = points[0].t_ms;
+    var span = points[points.length - 1].t_ms - t0;
+
+    section.appendChild(el("p", { text: summaryText(points, hasOwn ? pid : null) }));
+    section.appendChild(el("p", { "class": "muted", text: "Total memory is an upper limit, because shared pages are counted more than once." }));
+    if (r.limit_mb !== null && !showLimit) {
+      section.appendChild(el("p", { "class": "muted", text: "The limit of " + mb(r.limit_mb) + " is far above these values and is not drawn." }));
+    }
+
+    function key(cls, label) {
+      return el("li", null, [el("span", { "class": cls, "aria-hidden": "true" }), el("span", { text: label })]);
+    }
+    section.appendChild(el("ul", { "class": "legend" }, [
+      key("key", "Total (upper limit)"),
+      hasOwn ? key("key proc-key", "PID " + pid) : null,
+      showLimit ? key("key limit-key", "Limit " + mb(r.limit_mb)) : null,
+      key("key kernel-key", "Kernel peak " + mb(r.kernel_peak_mb))
+    ]));
+
+    var hint = el("p", { id: "chart-hint", "class": "muted", text: "Select the chart, then use the arrow keys, Page Up, Page Down, Home and End to read each sample." });
+    var chart = el("div", {
+      id: "chart", tabindex: "0", role: "slider", "aria-label": "Memory timeline sample",
+      "aria-describedby": "chart-hint", "aria-valuemin": "1", "aria-valuemax": String(points.length)
+    });
+    var readout = el("p", { id: "readout", "class": "mono", "aria-hidden": "true" });
+    section.appendChild(chart);
+    section.appendChild(readout);
+    section.appendChild(hint);
+
+    var details = el("details", null, [el("summary", { text: "Text version: table of all samples" })]);
+    details.addEventListener("toggle", function () {
+      if (details.open && details.childNodes.length === 1) {
+        details.appendChild(el("div", { "class": "scroll", tabindex: "0", role: "region", "aria-label": "Table of all samples" }, [table(points)]));
+      }
+    });
+    section.appendChild(details);
+
+    var left = 58, right = 12, upper = 12, lower = 28, height = 280;
+    var width = 600, selected = 0, cursor, cursorTotal, cursorProc;
+
+    points.forEach(function (p, i) { if (p.total_mb > points[selected].total_mb) selected = i; });
+
+    function x(i) {
+      var f = span > 0 ? (points[i].t_ms - t0) / span : 0.5;
+      return left + f * (width - left - right);
+    }
+    function y(v) { return upper + (1 - v / yMax) * (height - upper - lower); }
+    function at(i, v) { return x(i).toFixed(1) + " " + y(v).toFixed(1); }
+
+    function select(i) {
+      selected = Math.max(0, Math.min(points.length - 1, i));
+      var p = points[selected];
+      var text = time(p.t_ms) + ", total " + mb(p.total_mb) + ", " + usageText(p.top);
+      chart.setAttribute("aria-valuenow", String(selected + 1));
+      chart.setAttribute("aria-valuetext", "Sample " + (selected + 1) + " of " + points.length + ": " + text);
+      readout.textContent = text;
+      cursor.setAttribute("x1", x(selected));
+      cursor.setAttribute("x2", x(selected));
+      cursorTotal.setAttribute("cx", x(selected));
+      cursorTotal.setAttribute("cy", y(p.total_mb));
+      cursorProc.setAttribute("cx", x(selected));
+      cursorProc.setAttribute("cy", y(own[selected] || 0));
+      cursorProc.style.display = own[selected] === null ? "none" : "";
+    }
+
+    function draw() {
+      width = Math.max(220, chart.clientWidth);
+      var root = svg("svg", { viewBox: "0 0 " + width + " " + height, "aria-hidden": "true", focusable: "false" });
+      function line(cls, x1, y1, x2, y2) {
+        var node = svg("line", { "class": cls, x1: x1, y1: y1, x2: x2, y2: y2 });
+        root.appendChild(node);
+        return node;
+      }
+      for (var v = 0; v <= yMax; v += step) {
+        line("grid", left, y(v), width - right, y(v));
+        root.appendChild(svg("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end" }, num(v)));
+      }
+      root.appendChild(svg("text", { x: 6, y: height - 8 }, "MB"));
+      if (span > 0) {
+        root.appendChild(svg("text", { x: left, y: height - 8 }, time(t0)));
+        root.appendChild(svg("text", { x: width - right, y: height - 8, "text-anchor": "end" }, time(t0 + span)));
+      } else {
+        root.appendChild(svg("text", { x: x(0), y: height - 8, "text-anchor": "middle" }, time(t0)));
+      }
+
+      var total = points.map(function (p, i) { return (i ? "L" : "M") + at(i, p.total_mb); }).join("");
+      if (points.length > 1) {
+        root.appendChild(svg("path", { "class": "area", d: total + "L" + at(points.length - 1, 0) + "L" + at(0, 0) + "Z" }));
+        root.appendChild(svg("path", { "class": "total", d: total }));
+      } else {
+        root.appendChild(svg("circle", { "class": "dot-total", cx: x(0), cy: y(points[0].total_mb), r: 5 }));
+      }
+
+      // The PID line breaks where the process is not listed in a sample.
+      var d = "";
+      own.forEach(function (v, i) {
+        if (v === null) return;
+        var joined = i > 0 && own[i - 1] !== null;
+        d += (joined ? "L" : "M") + at(i, v);
+        if (!joined && (i === own.length - 1 || own[i + 1] === null)) {
+          root.appendChild(svg("circle", { "class": "dot-proc", cx: x(i), cy: y(v), r: 3 }));
+        }
+      });
+      if (d) root.appendChild(svg("path", { "class": "proc", d: d }));
+
+      if (showLimit) line("limit", left, y(r.limit_mb), width - right, y(r.limit_mb));
+      line("kernel", left, y(r.kernel_peak_mb), width - right, y(r.kernel_peak_mb));
+
+      cursor = line("cursor", 0, upper, 0, height - lower);
+      cursorTotal = svg("circle", { "class": "dot-total", r: 5 });
+      cursorProc = svg("circle", { "class": "dot-proc", r: 4 });
+      root.appendChild(cursorTotal);
+      root.appendChild(cursorProc);
+      chart.textContent = "";
+      chart.appendChild(root);
+      select(selected);
+    }
+
+    chart.addEventListener("keydown", function (e) {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      var page = Math.max(1, Math.round(points.length / 10));
+      var next = {
+        ArrowLeft: selected - 1, ArrowDown: selected - 1, ArrowRight: selected + 1, ArrowUp: selected + 1,
+        PageDown: selected - page, PageUp: selected + page, Home: 0, End: points.length - 1
+      }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      select(next);
+    });
+
+    function pick(e) {
+      var px = e.clientX - chart.getBoundingClientRect().left;
+      var best = 0;
+      for (var i = 1; i < points.length; i++) {
+        if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+      }
+      select(best);
+    }
+    chart.addEventListener("pointermove", pick);
+    chart.addEventListener("pointerdown", pick);
+
+    return {
+      node: section,
+      start: function () {
+        draw();
+        var drawn = width;
+        window.addEventListener("resize", function () {
+          if (Math.max(220, chart.clientWidth) !== drawn) { draw(); drawn = width; }
+        });
+      }
+    };
+  }
+
+  try {
+    var report = JSON.parse(document.getElementById("report-data").textContent);
+    if (!VERDICTS.hasOwnProperty(report.verdict)) throw new Error("unknown verdict");
+    var timeline = timelinePanel(report);
+    var panels = [verdictPanel(report), culpritPanel(report), timeline.node];
+    app.textContent = "";
+    panels.forEach(function (p) { app.appendChild(p); });
+    if (timeline.start) timeline.start();
+  } catch (error) {
+    app.textContent = "";
+    app.appendChild(el("section", { "class": "panel" }, [
+      el("h1", { text: "No report to show" }),
+      el("p", { text: "This page has no readable report data. Run whykilled again, or open whykilled-report.json." })
+    ]));
+  }
+})();
+</script>
+</body>
+</html>
