@@ -18,31 +18,33 @@ Kill tests as root, 20 runs per case (`tests/run_kills.sh`):
 | SIGKILL, no memory problem | nobody blamed 20/20 | 0 | unknown |
 | exits 137 by itself | nobody blamed 20/20 | 0 | unknown |
 
-As a normal user, 10 runs each of slow growth, holder, 8 workers, surviving command and
-SIGKILL, 50 of 50 were right.
+As a normal user, 10 runs each of slow growth, fast growth, holder, 8 workers and surviving
+command, 50 of 50 were right.
 
-GitHub runners, kernel 7.0, **cgroup v2**, normal user (`kill-test` job in CI), two runs of
-commit "Drop a scan when a kill lands during it", 20 runs per case in each:
+GitHub runners, kernel 7.0, **cgroup v2**, normal user (`kill-test` job in CI), four runs
+with the waiting process (commits "Count short reports in the kill test" and "Test a killed
+sampler"), 20 runs per case in each:
 
-| case | right | wrong | no report |
-|---|---|---|---|
-| slow growth + 60 MB holder | 35/40 | 0 | 5 |
-| 8 workers of 60 MB | 40/40 | 0 | 0 |
-| child killed, command survives | 38/40 (child or memory) | 0 | 2 |
-| SIGKILL, no memory problem | 40/40 | 0 | 0 |
+| case | named correctly | short report, no name | wrong | no report |
+|---|---|---|---|---|
+| slow growth + 60 MB holder | 64/80 | 16 | 0 | 0 |
+| 8 workers of 60 MB | 80/80 (group) | 0 | 0 | 0 |
+| child killed, command survives | 79/80 (child or memory) | 1 | 0 | 0 |
+| SIGKILL, no memory problem | nobody blamed 80/80 | 0 | 0 | 0 |
 
-The kernel log showed why a report was missing. whykilled needed kernel memory right after a
-kill, while the memory of the dead process was still counted, and the kernel killed again
-until only whykilled was left. Pausing the sampler after a kill, and dropping a scan when a
-kill lands during it, did not stop this. The number of missing reports changes a lot from run
-to run, so these runs show no clear effect from either change.
+Before the waiting process, a report was missing in 7 of 160 runs. The kernel log showed why.
+whykilled needed kernel memory right after a kill, while the memory of the dead process was
+still counted, and the kernel killed again until only whykilled was left. Pausing the sampler
+after a kill, and dropping a scan when a kill lands during it, did not stop this. Now whykilled
+forks. The parent only waits and does not allocate. The kernel still kills the sampler about as
+often, but the waiting process writes a short report and returns the exit status of the command.
 
 Extra cost on a 3 second job (median of 10 runs, `tests/overhead.py`):
 
 | load | whykilled extra CPU | mprof extra CPU | whykilled extra wall | mprof extra wall |
 |---|---|---|---|---|
-| 1 process | 52 ms | 129 ms | 3.1 ms | 128 ms |
-| 64 children | 104 ms | 201 ms | 3.6 ms | 136 ms |
+| 1 process | 43 ms | 118 ms | 2.6 ms | 119 ms |
+| 64 children | 82 ms | 202 ms | -0.2 ms | 119 ms |
 
 ## Where mprof and oom-tui do better
 
