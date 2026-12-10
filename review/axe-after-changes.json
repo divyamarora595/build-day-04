@@ -1,0 +1,48 @@
+{
+ "axe_version": "4.14.1",
+ "date": "2026-12-10",
+ "reports": {
+  "slow2-1": {
+   "violations": [],
+   "incomplete": [
+    "color-contrast"
+   ],
+   "page_errors": []
+  },
+  "split8-1": {
+   "violations": [],
+   "incomplete": [
+    "color-contrast"
+   ],
+   "page_errors": []
+  },
+  "survive-1": {
+   "violations": [],
+   "incomplete": [
+    "color-contrast"
+   ],
+   "page_errors": []
+  },
+  "sigkill-1": {
+   "violations": [],
+   "incomplete": [
+    "color-contrast"
+   ],
+   "page_errors": []
+  },
+  "exit137-1": {
+   "violations": [],
+   "incomplete": [
+    "color-contrast"
+   ],
+   "page_errors": []
+  },
+  "burst-1": {
+   "violations": [],
+   "incomplete": [
+    "color-contrast"
+   ],
+   "page_errors": []
+  }
+ }
+}
