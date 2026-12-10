@@ -1,0 +1,63 @@
+{
+  "axeVersion": "4.14.1",
+  "ok": {
+    "violations": [],
+    "passes": 35,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 5
+      }
+    ]
+  },
+  "unknown": {
+    "violations": [],
+    "passes": 35,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 5
+      }
+    ]
+  },
+  "group": {
+    "violations": [],
+    "passes": 35,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 7
+      }
+    ]
+  },
+  "missed": {
+    "violations": [],
+    "passes": 35,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 9
+      }
+    ]
+  },
+  "seq": {
+    "violations": [],
+    "passes": 35,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 7
+      }
+    ]
+  },
+  "xss": {
+    "violations": [],
+    "passes": 35,
+    "incomplete": [
+      {
+        "id": "color-contrast",
+        "nodes": 7
+      }
+    ]
+  }
+}

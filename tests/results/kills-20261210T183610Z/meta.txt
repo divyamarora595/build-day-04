@@ -1,0 +1,8 @@
+date_utc=20261210T183610Z
+kernel=6.18.44-fc-v1478
+cgroup_v=1
+limit_mb=200
+runs_per_case=20
+whykilled=/home/user/build-day-04/target/release/whykilled
+cases=slow fast slow2 fast2 burst split8 sigkill exit137
+whykilled_version=whykilled: --version: command not found

@@ -1,4 +1,0 @@
-whykilled: `/home/user/build-day-04/demo/bin/wk_slow2` was killed by the kernel for low memory (cgroup oom_kill rose by 1)
-whykilled: grew most: /home/user/build-day-04/demo/bin/wk_slow2 (pid 12733), peak 140 MB
-whykilled: kernel peak 140 MB, limit 200 MB; totals count shared pages twice
-whykilled: report in whykilled-report.html (command lines are redacted, not perfectly)

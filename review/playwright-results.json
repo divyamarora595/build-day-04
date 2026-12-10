@@ -1,0 +1,68 @@
+{
+  "ok": {
+    "logs": [],
+    "dialogs": [],
+    "injectedNodes": 0,
+    "requests": [],
+    "title": "whykilled report"
+  },
+  "unknown": {
+    "logs": [],
+    "dialogs": [],
+    "injectedNodes": 0,
+    "requests": [],
+    "title": "whykilled report"
+  },
+  "group": {
+    "logs": [],
+    "dialogs": [],
+    "injectedNodes": 0,
+    "requests": [],
+    "title": "whykilled report"
+  },
+  "missed": {
+    "logs": [],
+    "dialogs": [],
+    "injectedNodes": 0,
+    "requests": [],
+    "title": "whykilled report"
+  },
+  "seq": {
+    "logs": [],
+    "dialogs": [],
+    "injectedNodes": 0,
+    "requests": [],
+    "title": "whykilled report"
+  },
+  "xss": {
+    "logs": [],
+    "dialogs": [],
+    "injectedNodes": 0,
+    "requests": [],
+    "title": "whykilled report"
+  },
+  "tabstops": [
+    "DIV#chart. \"Memory timeline sample\" outline=solid 3px",
+    "SUMMARY#. \"Text version: table of all samples\" outline=solid 3px",
+    "BODY#. \"whykilled verdictMemory killed itThe com\" outline=none 3px",
+    "DIV#chart. \"Memory timeline sample\" outline=solid 3px",
+    "SUMMARY#. \"Text version: table of all samples\" outline=solid 3px",
+    "BODY#. \"whykilled verdictMemory killed itThe com\" outline=none 3px",
+    "DIV#chart. \"Memory timeline sample\" outline=solid 3px",
+    "SUMMARY#. \"Text version: table of all samples\" outline=solid 3px",
+    "BODY#. \"whykilled verdictMemory killed itThe com\" outline=none 3px",
+    "DIV#chart. \"Memory timeline sample\" outline=solid 3px",
+    "SUMMARY#. \"Text version: table of all samples\" outline=solid 3px",
+    "BODY#. \"whykilled verdictMemory killed itThe com\" outline=none 3px"
+  ],
+  "chartKeys": {
+    "start": "Sample 207 of 209: 9.62 s, total 203 MB, PID 17258: 203 MB",
+    "ArrowRight": "209",
+    "End": "209",
+    "Home": "1",
+    "PageDown": "1",
+    "PageUp": "22",
+    "ArrowLeft": "21"
+  },
+  "hscroll320": 0
+}

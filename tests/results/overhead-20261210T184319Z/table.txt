@@ -1,0 +1,9 @@
+runs per cell: 10, kernel 6.18.44-fc-v1478, 4 cpus
+load     mode       wall_med_s  cpu_med_s  d_wall_ms   d_cpu_ms bad_rc
+wk_work  bare            3.020      0.015        0.0        0.0      0
+wk_work  whykilled       3.023      0.079        3.9       64.2      0
+wk_work  mprof           3.156      0.161      136.8      146.2      0
+wk_tree  bare            3.054      0.730        0.0        0.0      0
+wk_tree  whykilled       3.055      0.828        1.2       98.5      0
+wk_tree  mprof           3.237      0.951      183.5      221.0      0
+d_* = median of the mode minus median of bare. bad_rc = runs with a non-zero exit code.
