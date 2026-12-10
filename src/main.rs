@@ -1,10 +1,12 @@
 mod evidence;
+mod keeper;
 mod report;
 mod runner;
 mod sampler;
 mod verdict;
 
 use report::{redact, Report};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 const USAGE: &str = "usage: whykilled [--no-bias] [--] <command> [args...]";
@@ -46,7 +48,16 @@ fn main() {
         std::process::exit(2);
     }
 
-    let pid = match runner::start(&args, bias) {
+    // Signals are caught before the fork, so neither process dies of Ctrl-C early.
+    runner::catch_signals();
+    let score = runner::own_score();
+    let shared = keeper::split(&args);
+    if bias {
+        // When only this tool is left, the kernel should take the sampler, not the keeper.
+        runner::set_score(runner::sampler_score(score));
+    }
+
+    let pid = match runner::start(&args, bias.then_some(score), &shared.command_pid) {
         Ok(pid) => pid,
         Err(e) => {
             let (msg, code) = match e.kind() {
@@ -76,6 +87,7 @@ fn main() {
         sample_ms = sample_ms.min(ms);
         Duration::from_millis(ms)
     });
+    shared.ended.store(keeper::pack(exit.code, exit.signal), Ordering::SeqCst);
 
     let kernel_peak_mb = evidence::kernel_peak_mb();
     let limit_mb = ev.limit_mb();
@@ -101,6 +113,7 @@ fn main() {
         limit_mb,
         sample_ms,
         timeline: sampler.timeline,
+        sampler_killed: false,
     };
     for line in report::summary(&rep) {
         eprintln!("{line}");
@@ -108,12 +121,6 @@ fn main() {
     if let Err(e) = report::write_files(&rep) {
         eprintln!("whykilled: cannot write the report: {e}");
     }
-    // Die of the same signal, so a shell script around us stops on Ctrl-C like it would with the command alone.
-    if let Some(sig @ (libc::SIGINT | libc::SIGTERM | libc::SIGHUP | libc::SIGPIPE)) = exit.signal {
-        unsafe {
-            libc::signal(sig, libc::SIG_DFL);
-            libc::kill(std::process::id() as i32, sig);
-        }
-    }
-    std::process::exit(exit.code);
+    shared.reported.store(1, Ordering::SeqCst);
+    runner::finish(exit.code, exit.signal);
 }

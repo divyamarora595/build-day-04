@@ -85,6 +85,19 @@ pub fn decide(i: &Input) -> Answer {
     Answer { verdict, proof, culprit }
 }
 
+/// The answer when the sampling process was killed and there are no samples.
+/// One kill in the counter is taken to be the sampler's own, so it proves nothing.
+pub fn without_samples(killed: bool, signalled: bool, counter: Option<Counter>, limit_mb: Option<u64>) -> (Verdict, String) {
+    let rose = counter.filter(|c| c.scope == "cgroup" && c.delta > 1).map(|c| c.delta);
+    let proof = |n| format!("cgroup oom_kill rose by {n}, and the sampling process was one of the killed");
+    match rose {
+        Some(n) if killed => (Verdict::Memory, proof(n)),
+        Some(n) if !signalled && limit_mb.is_some() => (Verdict::Child, proof(n)),
+        _ if killed => (Verdict::Unknown, "the sampling process was killed, and the counter does not show that memory killed the command".to_string()),
+        _ => (Verdict::Ok, "the sampling process was killed, so this run was not fully watched".to_string()),
+    }
+}
+
 /// Did the whole tree reach 80 percent of the limit?
 fn near_limit(i: &Input) -> bool {
     i.limit_mb.is_some_and(|l| i.sampled_total_peak_mb * 5 >= l * 4)
@@ -131,6 +144,15 @@ mod tests {
     fn rose(n: u64) -> Option<Counter> {
         Some(Counter { scope: "cgroup", delta: n })
     }
+    #[test]
+    fn without_samples_one_kill_proves_nothing() {
+        assert_eq!(without_samples(true, true, rose(1), Some(200)).0, Verdict::Unknown);
+        assert_eq!(without_samples(true, true, rose(2), Some(200)).0, Verdict::Memory);
+        assert_eq!(without_samples(false, false, rose(2), Some(200)).0, Verdict::Child);
+        assert_eq!(without_samples(false, false, rose(1), Some(200)).0, Verdict::Ok);
+        assert_eq!(without_samples(false, false, rose(2), None).0, Verdict::Ok);
+    }
+
     fn input(procs: &[ProcPeak]) -> Input<'_> {
         Input {
             exit_code: 137,

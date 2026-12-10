@@ -241,7 +241,7 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
         ["Ending signal", r.signal === null ? "none" : signalName(r.signal)],
         ["Memory limit", r.limit_mb === null ? "no limit" : mb(r.limit_mb)],
         ["Kernel peak, largest single process", mb(r.kernel_peak_mb)],
-        ["Sample interval", num(r.sample_ms) + " ms"]
+        ["Sample interval", r.sampler_killed ? "no samples" : num(r.sample_ms) + " ms"]
       ])
     ]);
   }
@@ -264,7 +264,9 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
         el("h2", { id: "culprit-h", text: "No process named" }),
         el("p", { "class": "big", text: mb(r.kernel_peak_mb) }),
         el("p", { "class": "muted", text: "Kernel peak: the most memory any one finished process used" }),
-        el("p", { text: hot
+        el("p", { text: r.sampler_killed
+          ? "The sampling process was killed too, so no process is blamed."
+          : hot
           ? "Memory is the cause, but the samples cannot say which process it was, so none is blamed."
           : "No process is blamed for this run." })
       ];
@@ -334,7 +336,9 @@ th { position: sticky; top: 0; background: #14161c; color: var(--muted); font-we
       el("h2", { id: "timeline-h", text: "Memory timeline" })
     ]);
     if (!points.length) {
-      section.appendChild(el("p", { text: "No samples were recorded. The command may have ended before the first sample." }));
+      section.appendChild(el("p", { text: r.sampler_killed
+        ? "The sampling process was killed too, so there are no samples."
+        : "No samples were recorded. The command may have ended before the first sample." }));
       return { node: section };
     }
 

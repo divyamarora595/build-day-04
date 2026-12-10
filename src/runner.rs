@@ -40,29 +40,65 @@ fn biased_score(own: i32) -> i32 {
     (own + 500).min(1000)
 }
 
-/// Start the command. Returns its PID, or the spawn error.
-pub fn start(args: &[String], bias: bool) -> std::io::Result<i32> {
-    unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) };
+/// The sampling process scores a little above the keeper, which started with `own`.
+pub fn sampler_score(own: i32) -> i32 {
+    (own + 100).min(1000)
+}
+
+pub fn own_score() -> i32 {
+    let own = std::fs::read_to_string("/proc/self/oom_score_adj").unwrap_or_default();
+    own.trim().parse().unwrap_or(0)
+}
+
+pub fn set_score(score: i32) {
+    let _ = std::fs::write("/proc/self/oom_score_adj", score.to_string());
+}
+
+/// Pass SIGINT, SIGQUIT, SIGTERM and SIGHUP on instead of dying of them.
+pub fn catch_signals() {
     for sig in [libc::SIGINT, libc::SIGQUIT, libc::SIGTERM, libc::SIGHUP] {
         handle(sig, forward as *const () as usize, libc::SA_SIGINFO | libc::SA_RESTART);
     }
+}
+
+/// Where caught signals go.
+pub fn forward_to(pid: i32) {
+    CHILD.store(pid, Ordering::Relaxed);
+}
+
+/// Exit like the command did. Dies of the same signal, so a shell script around
+/// us stops on Ctrl-C like it would with the command alone.
+pub fn finish(code: i32, signal: Option<i32>) -> ! {
+    if let Some(sig @ (libc::SIGINT | libc::SIGTERM | libc::SIGHUP | libc::SIGPIPE)) = signal {
+        unsafe {
+            libc::signal(sig, libc::SIG_DFL);
+            libc::kill(std::process::id() as i32, sig);
+        }
+    }
+    std::process::exit(code)
+}
+
+/// Start the command. Returns its PID, or the spawn error. `bias` is the keeper's
+/// own score. The command writes its PID to `started` before it runs.
+pub fn start(args: &[String], bias: Option<i32>, started: &'static AtomicI32) -> std::io::Result<i32> {
+    unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) };
     // No SA_RESTART: a finished child cuts the sleep short.
     handle(libc::SIGCHLD, wake as *const () as usize, 0);
     let mut cmd = Command::new(&args[0]);
     cmd.args(&args[1..]);
-    if bias {
-        // Make the kernel pick the command before this tool.
-        let own = std::fs::read_to_string("/proc/self/oom_score_adj").unwrap_or_default();
-        let score = biased_score(own.trim().parse().unwrap_or(0)).to_string();
-        unsafe {
-            cmd.pre_exec(move || {
-                let _ = std::fs::write("/proc/self/oom_score_adj", &score);
-                Ok(())
-            })
-        };
-    }
+    // Make the kernel pick the command before this tool.
+    let score = bias.map(|own| biased_score(own).to_string());
+    unsafe {
+        cmd.pre_exec(move || {
+            if let Some(score) = &score {
+                let _ = std::fs::write("/proc/self/oom_score_adj", score);
+            }
+            started.store(libc::getpid(), Ordering::SeqCst);
+            Ok(())
+        })
+    };
     let pid = cmd.spawn()?.id() as i32;
-    CHILD.store(pid, Ordering::Relaxed);
+    forward_to(pid);
     Ok(pid)
 }
 
@@ -101,7 +137,7 @@ pub fn wait(pid: i32, mut tick: impl FnMut() -> Duration) -> Exit {
 
 #[cfg(test)]
 mod tests {
-    use super::biased_score;
+    use super::{biased_score, sampler_score};
 
     #[test]
     fn the_command_scores_above_this_tool() {
@@ -109,5 +145,9 @@ mod tests {
         assert_eq!(biased_score(500), 1000);
         assert_eq!(biased_score(900), 1000);
         assert_eq!(biased_score(-500), 0);
+        // command above sampler, sampler above keeper
+        for own in [0, 500] {
+            assert!(biased_score(own) > sampler_score(own) && sampler_score(own) > own);
+        }
     }
 }

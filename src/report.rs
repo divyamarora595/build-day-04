@@ -14,6 +14,9 @@ pub struct Report {
     pub limit_mb: Option<u64>,
     pub sample_ms: u64,
     pub timeline: Vec<Point>,
+    /// The sampling process was killed, so there are no samples.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sampler_killed: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -193,6 +196,7 @@ mod tests {
             limit_mb: None,
             sample_ms: 50,
             timeline: vec![],
+            sampler_killed: false,
         };
         let json = serde_json::to_string(&r).unwrap().replace('<', "\\u003c");
         assert!(!json.contains('<'));
