@@ -1,0 +1,12 @@
+[package]
+name = "wkdemo"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[[bin]]
+name = "wkdemo"
+path = "src/main.rs"
+
+[dependencies]

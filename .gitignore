@@ -1,3 +1,6 @@
 /target
 whykilled-report.json
 whykilled-report.html
+demo/target/
+demo/bin/
+mprofile_*.dat
