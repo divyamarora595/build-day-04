@@ -15,3 +15,36 @@ jobs:
           rc=0
           out=$(target/release/whykilled sh -c 'echo hi; exit 3' 2>/dev/null) || rc=$?
           test "$out" = hi && test $rc -eq 3
+  kill-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo build --release
+      - run: demo/build.sh
+      - name: real kills on cgroup v2 as a normal user
+        run: |
+          test "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs
+          for c in slow2 split8 survive sigkill; do
+            for i in 1 2 3 4 5; do
+              mkdir -p "run/$c-$i"
+              (cd "run/$c-$i" && sudo systemd-run --scope --quiet \
+                -p MemoryMax=200M -p MemorySwapMax=0 -p OOMPolicy=continue \
+                --uid="$(id -u)" --gid="$(id -g)" \
+                "$GITHUB_WORKSPACE/target/release/whykilled" "$GITHUB_WORKSPACE/demo/bin/wk_$c") || true
+            done
+          done
+          python3 - <<'PY'
+          import json, sys
+          want = {"slow2": ("memory", "wk_slow2"), "split8": ("memory", "wk_worker"),
+                  "survive": ("child", "wk_slow"), "sigkill": ("unknown", None)}
+          bad = 0
+          for case, (verdict, name) in want.items():
+              for i in range(1, 6):
+                  r = json.load(open(f"run/{case}-{i}/whykilled-report.json"))
+                  c = r["culprit"]
+                  got = c["cmd"].split("/")[-1] if c else None
+                  ok = r["verdict"] == verdict and (got is None if name is None else bool(got) and got.split()[0] == name)
+                  bad += not ok
+                  print(case, i, r["verdict"], got, "ok" if ok else "WRONG: " + r["proof"])
+          sys.exit(1 if bad else 0)
+          PY
